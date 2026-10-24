@@ -22,6 +22,14 @@ scoop bucket add reidransom https://github.com/reidransom/scoop-bucket
 scoop install reidransom/servd
 ```
 
+## mise
+
+With [mise](https://mise.jdx.dev/getting-started.html) installed and activated, install servd globally using the [GitHub backend](https://mise.jdx.dev/dev-tools/backends/github.html):
+
+```sh
+mise use -g github:reidransom/servd@latest
+```
+
 ## Release archive
 
 Download the archive for your operating system and architecture and `checksums.txt` from the [latest GitHub release](https://github.com/reidransom/servd/releases/latest). macOS and Linux releases use `.tar.gz`; Windows releases use `.zip`.
