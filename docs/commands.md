@@ -46,7 +46,7 @@ A valid `.servd.toml` edit affects the next start but does not restart a healthy
 
 ## Select a target
 
-`up`, `down`, `restart`, `status` (`ls`), `logs`, `open`, `copy`, `which`, and `rm` accept a site slug or a registered root directory path. Lookup checks the exact slug first, then the absolute, cleaned path relative to your working directory. An exact registered path wins over filesystem-identity matches (such as symlinks); ambiguous identity matches require a slug.
+`up`, `down`, `restart`, `status` (`ls`), `logs`, `open`, `link`, `copy`, `which`, and `rm` accept a site slug or a registered root directory path. Lookup checks the exact slug first, then the absolute, cleaned path relative to your working directory. An exact registered path wins over filesystem-identity matches (such as symlinks); ambiguous identity matches require a slug.
 
 ```sh
 servd status ./docs/
@@ -59,6 +59,14 @@ A matching slug takes precedence over a relative directory name: `servd which do
 Without a target, commands select only a project registered at the current directory when `.servd.toml` is directly present—never a parent. An unregistered current directory containing that file errors with an `add .` hint. Without an inferred target, `status` lists all sites; other site commands require explicit targets or their existing `--all` option.
 
 `up`, `down`, and `restart` accept mixed slug/path lists. All targets must resolve before any site is started, stopped, or restarted. `--all` selects all registered sites, bypasses cwd inference, and cannot be combined with positional targets. Other site commands accept at most one target.
+
+`servd link` prints only the selected site's primary URL followed by a newline to stdout. It uses the live proxy's effective port and does not open a browser or touch the clipboard:
+
+```sh
+servd link acme
+servd link ./docs/
+url=$(servd link)
+```
 
 `servd copy` writes the selected site's primary URL to the system clipboard through the terminal's OSC 52 protocol. It uses the live proxy's effective port, emits no separate success text, and does not open a browser.
 

@@ -256,6 +256,23 @@ func selectedSiteURL(cmd *cobra.Command, args []string) (string, error) {
 	return proxy.EffectiveSettings(settings, st).SiteURL(*site), nil
 }
 
+func newLinkCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "link [slug|path]",
+		Short: "Print a site's primary URL to stdout",
+		Long:  "Print a site's primary URL to stdout by slug or registered root directory path. Slugs take precedence over directory names. Without a target, use the registered current directory if it contains .servd.toml.",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			url, err := selectedSiteURL(cmd, args)
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), url)
+			return err
+		},
+	}
+}
+
 func newCopyCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "copy [slug|path]",

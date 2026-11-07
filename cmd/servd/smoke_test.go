@@ -602,6 +602,10 @@ func TestCLIStaticSiteLifecycle(t *testing.T) {
 				t.Fatalf("%v copied %q, want primary URL %q", tc.args, got, tc.url)
 			}
 		}
+		output := runSmokeCommand(t, copyEnv, binary, "link", smokeSlug)
+		if want := primary(smokeSlug) + "\n"; output != want {
+			t.Fatalf("link = %q, want primary URL with active proxy port %q", output, want)
+		}
 		failure := runSmokeFailure(t, copyEnv, binary, "unknown site", "copy", "missing")
 		if strings.Contains(failure, "\x1b]52;") {
 			t.Fatalf("failed copy wrote to clipboard: %q", failure)
