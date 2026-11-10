@@ -64,6 +64,9 @@ func (s *Server) ListenAndServe() error {
 	if err := s.settings.Validate(); err != nil {
 		return err
 	}
+	if s.settings.Proxy.Engine != config.NativeEngine {
+		return errors.New("native server requires proxy.engine = \"native\"")
+	}
 	addr := net.JoinHostPort(s.settings.BindHost, strconv.Itoa(s.settings.Hostnames.HTTPPort))
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -80,6 +83,9 @@ func (s *Server) Serve(listener net.Listener) error {
 func (s *Server) serve(listener net.Listener, ready func()) error {
 	if err := s.settings.Validate(); err != nil {
 		return err
+	}
+	if s.settings.Proxy.Engine != config.NativeEngine {
+		return errors.New("native server requires proxy.engine = \"native\"")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), interruptSignals()...)
 	defer stop()

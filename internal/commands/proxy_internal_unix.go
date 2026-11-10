@@ -11,7 +11,7 @@ import (
 )
 
 func addProxyInternalCommands(root *cobra.Command) {
-	root.AddCommand(newProxyBindCmd(), newProxyWorkerCmd())
+	root.AddCommand(newProxyBindCmd(), newProxyWorkerCmd(), newCaddyWorkerCmd())
 }
 
 func newProxyBindCmd() *cobra.Command {

@@ -7,13 +7,38 @@ The proxy accepts exact configured hostnames and sends every matching request to
 
 ## Choose a port
 
-With no `config.toml`, the first background start tries port 80. In an interactive terminal it offers listener-only elevation; accepting runs the listener through `sudo` while the proxy remains the invoking user. Refusing falls back to 8080. Noninteractive starts attempt passwordless elevation and fall back immediately; a port-80 conflict also selects 8080. That fallback is runtime-only and is never saved.
+With no `config.toml`, the first native background start tries port 80. In an interactive terminal it offers listener-only elevation; accepting runs the listener through `sudo` while the proxy remains the invoking user. Refusing falls back to 8080. Noninteractive starts attempt passwordless elevation and fall back immediately; a port-80 conflict also selects 8080. That fallback is runtime-only and is never saved.
 
-An explicit `[hostnames] http_port` is strict. A privileged or occupied configured port fails instead of falling back. With a configuration file but no explicit port, the default is strict 8080.
+An explicit native `[hostnames] http_port` is strict. A privileged or occupied configured port fails instead of falling back. With a configuration file but no explicit port, the native default is strict 8080.
 
-The native HTTP proxy needs no Caddy executable; `hostnames.https = true` is still unsupported. A running background proxy records its actual port, bind address, primary/fallback suffixes, and mDNS settings. `servd add` output, `status`, generated URLs, dashboard actions, the landing page, and registry route reloads use that launched snapshot, not unapplied edits to `config.toml`. New registrations still reload normally into the launched hostname family.
+The native HTTP proxy needs no Caddy executable and remains the default (`[proxy] engine = "native"`). Native `hostnames.https = true` is invalid; native's `https_port` is unused. A running proxy records its actual engine, public ports, bind address, primary/fallback suffixes, and mDNS settings. Shared generated URLs use that launched snapshot, not unapplied edits to `config.toml`. Native registrations still reload normally into the launched hostname family.
 
 To apply listener or hostname changes, edit configuration, then run `servd proxy down` and `servd proxy up` (or stop/start the dashboard proxy row). Stop always targets the recorded worker and leaves app backends running. When stopped, generated URLs describe the desired next-start endpoint, not an available service; without a configuration file they describe preferred port 80 until startup records 80 or 8080. Workers launched by an older version retain their recorded port, but use current bind/hostname settings for display because their state has no historical snapshot.
+
+## Optional Caddy HTTPS
+
+Install Caddy separately and make `caddy` (`caddy.exe` on Windows) available on the PATH used to invoke servd:
+
+```toml
+[proxy]
+engine = "caddy"
+
+[hostnames]
+https = true
+http_port = 80
+https_port = 443
+```
+
+Selecting Caddy alone supplies those HTTPS/port defaults. Explicit `https = false` is invalid. Both ports must be distinct integers from 1 through 65535. Overrides such as `http_port = 18080` and `https_port = 18443` are strict: missing Caddy, occupied ports, insufficient privileges, invalid configuration, or failed verified TLS readiness fail startup without a native/HTTP fallback. Provision low-port access yourself; servd never elevates Caddy or changes executable capabilities.
+
+`servd proxy`, `proxy up`, `proxy status`, and `proxy down` manage a dedicated servd-owned controller and Caddy child, not a shared Caddy service. Success is printed only after both public listeners and CA-verified TLS for every initial exact app/landing name are ready. Caddy proxies directly to HTTP app backends and serves the site-list/QR landing page at `https://servd.<effective-primary>/` (with the configured HTTPS port when nonstandard). HTTP redirects known names to HTTPS; unknown names are not aliases.
+
+The instance's public CA certificate is `<StateDir>/caddy/data/pki/authorities/local/root.crt`. Automatic trust installation is disabled. Use client-local trust, for example `curl --cacert /path/to/root.crt https://demo.localhost/`, or explicitly install that public certificate yourself following the [Linux, macOS, Windows, and browser instructions](../proxy-engines/#manual-client-trust-instructions-not-executed-by-servd). Never copy CA private keys. DNS, LAN exposure, and each client's trust remain separate responsibilities.
+
+To switch engines, edit desired settings, then run `servd proxy down` followed by `servd proxy up`. Status/down keep using the recorded live engine even after edits, and `up` against a live instance reports the down/up instruction instead of hot-switching. App backends are not restarted. The dedicated CA/data survives down/up and engine switches.
+
+Caddy lifecycle and initial registry routing are implemented. Live Caddy registry reconciliation/backend-port policy, the extended public status JSON, and complete dashboard HTTPS integration are separate implementation tasks; restart the proxy after registry edits until reconciliation lands.
+
 
 ## Configure exact names
 

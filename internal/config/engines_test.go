@@ -1,0 +1,62 @@
+package config
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestEngineSettingsDefaultsAndPersistence(t *testing.T) {
+	for _, tc := range []struct {
+		name, content, engine string
+		https                 bool
+		httpPort, httpsPort   int
+	}{
+		{"legacy native", "", NativeEngine, false, 8080, 443},
+		{"explicit native", "[proxy]\nengine = \"native\"\n", NativeEngine, false, 8080, 443},
+		{"caddy defaults", "[proxy]\nengine = \"caddy\"\n", CaddyEngine, true, 80, 443},
+		{"explicit caddy", "[proxy]\nengine = \"caddy\"\n[hostnames]\nhttps = true\nhttp_port = 18080\nhttps_port = 18443\n", CaddyEngine, true, 18080, 18443},
+		{"caddy legacy port", "proxy_port = 18081\n[proxy]\nengine = \"caddy\"\n", CaddyEngine, true, 18081, 443},
+		{"new port wins", "proxy_port = 18081\n[proxy]\nengine = \"caddy\"\n[hostnames]\nhttp_port = 18082\n", CaddyEngine, true, 18082, 443},
+		{"unused native HTTPS equals HTTP", "[hostnames]\nhttp_port = 443\nhttps_port = 443\n", NativeEngine, false, 443, 443},
+		{"lower boundaries", "[proxy]\nengine = \"caddy\"\n[hostnames]\nhttp_port = 1\nhttps_port = 2\n", CaddyEngine, true, 1, 2},
+		{"upper boundary", "[proxy]\nengine = \"caddy\"\n[hostnames]\nhttp_port = 65534\nhttps_port = 65535\n", CaddyEngine, true, 65534, 65535},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			writeConfig(t, tc.content)
+			settings, err := LoadSettings()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if settings.Proxy.Engine != tc.engine || settings.Hostnames.HTTPS != tc.https || settings.Hostnames.HTTPPort != tc.httpPort || settings.Hostnames.HTTPSPort != tc.httpsPort {
+				t.Fatalf("engine defaults/overrides = %+v", settings)
+			}
+			if err := SaveSettings(settings); err != nil {
+				t.Fatal(err)
+			}
+			reloaded, err := LoadSettings()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(settings, reloaded) {
+				t.Fatalf("normalized engine settings changed on save: %+v -> %+v", settings, reloaded)
+			}
+		})
+	}
+}
+
+func TestEngineSettingsRejectContradictions(t *testing.T) {
+	for _, content := range []string{
+		"[proxy]\nengine = \"\"\n", "[proxy]\nengine = \"other\"\n",
+		"[proxy]\nengine = \"native\"\n[hostnames]\nhttps = true\n",
+		"[proxy]\nengine = \"caddy\"\n[hostnames]\nhttps = false\n",
+		"[proxy]\nengine = \"caddy\"\n[hostnames]\nhttp_port = 443\n",
+		"[hostnames]\nhttps_port = 0\n", "[hostnames]\nhttps_port = 65536\n", "[hostnames]\nhttp_port = 0\n",
+	} {
+		t.Run(content, func(t *testing.T) {
+			writeConfig(t, content)
+			if _, err := LoadSettings(); err == nil {
+				t.Fatal("invalid engine/listener combination accepted")
+			}
+		})
+	}
+}

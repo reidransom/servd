@@ -2,11 +2,13 @@ package commands
 
 import (
 	"fmt"
+	"reflect"
 
 	"github.com/reidransom/servd/internal/app"
 	"github.com/reidransom/servd/internal/config"
 	"github.com/reidransom/servd/internal/mdns"
 	"github.com/reidransom/servd/internal/proxy"
+	"github.com/reidransom/servd/internal/state"
 	"github.com/spf13/cobra"
 )
 
@@ -14,7 +16,7 @@ func newProxyCmd() *cobra.Command {
 	var enableMDNS bool
 	c := &cobra.Command{
 		Use:   "proxy",
-		Short: "Run the native hostname router (foreground)",
+		Short: "Run the selected hostname router (foreground)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			settings, _, _, err := app.Load()
 			if err != nil {
@@ -27,12 +29,13 @@ func newProxyCmd() *cobra.Command {
 			if err := requireMDNSSupport(settings); err != nil {
 				return err
 			}
-			fmt.Printf("servd proxy listening on %s:%d — sites at %s\n",
-				settings.BindHost, settings.Hostnames.HTTPPort, settings.PrimaryURLPattern())
-			for _, fallback := range settings.FallbackURLPatterns() {
-				fmt.Printf("Fallback URL: %s\n", fallback)
-			}
-			return proxy.New(settings).ListenAndServe()
+			return proxy.ServeForeground(settings, func(active config.Settings) {
+				fmt.Printf("servd proxy listening (%s) on %s:%d — sites at %s\n",
+					active.Proxy.Engine, active.BindHost, active.PublicPort(), active.PrimaryURLPattern())
+				for _, fallback := range active.FallbackURLPatterns() {
+					fmt.Printf("Fallback URL: %s\n", fallback)
+				}
+			})
 		},
 	}
 	c.PersistentFlags().BoolVar(&enableMDNS, "enable-mdns", false, "publish .local hostnames on the LAN with mDNS")
@@ -57,8 +60,7 @@ func newProxyUpCmd(enableMDNS *bool) *cobra.Command {
 				return err
 			}
 			if running, pid := proxy.Running(st); running {
-				effective := proxy.EffectiveSettings(settings, st)
-				fmt.Printf("Proxy already running (pid %d) on :%d.\n", pid, effective.Hostnames.HTTPPort)
+				printAlreadyRunningProxy(settings, proxy.EffectiveSettings(settings, st), pid)
 				return nil
 			}
 			if err := syncHostsForProxy(settings, registry); err != nil {
@@ -68,12 +70,30 @@ func newProxyUpCmd(enableMDNS *bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			settings.Hostnames.HTTPPort = result.Port
+			if result.AlreadyRunning {
+				st, err := state.Load()
+				if err != nil {
+					return err
+				}
+				running, pid := proxy.Running(st)
+				if !running {
+					return fmt.Errorf("proxy exited after concurrent startup")
+				}
+				printAlreadyRunningProxy(settings, proxy.EffectiveSettings(settings, st), pid)
+				return nil
+			}
+			if settings.Proxy.Engine == config.NativeEngine {
+				settings.Hostnames.HTTPPort = result.Port
+			}
 			if result.UsedFallback {
 				fmt.Printf("Could not acquire port 80: %v\n", result.PreferredErr)
 				fmt.Println("Falling back to 127.0.0.1:8080.")
 			}
-			fmt.Printf("Proxy started on :%d — sites at %s\n", result.Port, settings.PrimaryURLPattern())
+			if settings.Proxy.Engine == config.CaddyEngine {
+				fmt.Printf("Proxy started (caddy HTTPS) on :%d — sites at %s\n", result.Port, settings.PrimaryURLPattern())
+			} else {
+				fmt.Printf("Proxy started on :%d — sites at %s\n", result.Port, settings.PrimaryURLPattern())
+			}
 			for _, fallback := range settings.FallbackURLPatterns() {
 				fmt.Printf("Fallback URL: %s\n", fallback)
 			}
@@ -113,9 +133,9 @@ func newProxyStatusCmd(enableMDNS *bool) *cobra.Command {
 			running, pid := proxy.Running(st)
 			switch {
 			case running && proxy.Accepting(effective):
-				fmt.Printf("running (pid %d) on :%d\n", pid, effective.Hostnames.HTTPPort)
+				fmt.Printf("running (%s, pid %d) on :%d\n", effective.Proxy.Engine, pid, effective.PublicPort())
 			case running:
-				fmt.Printf("starting (pid %d), not yet accepting on :%d\n", pid, effective.Hostnames.HTTPPort)
+				fmt.Printf("running (%s, pid %d), public listeners not accepting on :%d\n", effective.Proxy.Engine, pid, effective.PublicPort())
 			default:
 				fmt.Println("stopped")
 			}
@@ -132,6 +152,13 @@ func newProxyStatusCmd(enableMDNS *bool) *cobra.Command {
 			}
 			return nil
 		},
+	}
+}
+
+func printAlreadyRunningProxy(desired, active config.Settings, pid int) {
+	fmt.Printf("Proxy already running (%s, pid %d) on :%d.\n", active.Proxy.Engine, pid, active.PublicPort())
+	if desired.Proxy != active.Proxy || desired.BindHost != active.BindHost || !reflect.DeepEqual(desired.Hostnames, active.Hostnames) {
+		fmt.Println("Desired settings differ; use servd proxy down, then servd proxy up to apply them. App backends are not restarted.")
 	}
 }
 

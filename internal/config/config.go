@@ -24,6 +24,7 @@ import (
 type Settings struct {
 	PortRangeStart int              `toml:"port_range_start"`
 	BindHost       string           `toml:"bind_host"`
+	Proxy          ProxySettings    `toml:"proxy"`
 	Hostnames      HostnameSettings `toml:"hostnames"`
 }
 
@@ -32,6 +33,16 @@ type Settings struct {
 // to distinguish them from an explicit configuration choice.
 type SettingsSource struct {
 	ConfigPresent bool
+}
+
+const (
+	NativeEngine = "native"
+	CaddyEngine  = "caddy"
+)
+
+// ProxySettings selects the public serving engine, independently of app processes.
+type ProxySettings struct {
+	Engine string `toml:"engine"`
 }
 
 // HostsMode controls future hosts-file synchronization behavior. It is
@@ -51,6 +62,7 @@ type HostnameSettings struct {
 	TLDsFallback []string  `toml:"tlds_fallback"`
 	HTTPS        bool      `toml:"https"`
 	HTTPPort     int       `toml:"http_port"`
+	HTTPSPort    int       `toml:"https_port"`
 	HostsMode    HostsMode `toml:"hosts_mode"`
 	EnableMDNS   bool      `toml:"enable_mdns"`
 	LANIP        string    `toml:"lan_ip"`
@@ -80,11 +92,13 @@ func DefaultSettings() Settings {
 	return Settings{
 		PortRangeStart: 4001,
 		BindHost:       "127.0.0.1",
+		Proxy:          ProxySettings{Engine: NativeEngine},
 		Hostnames: HostnameSettings{
 			TLD:          "localhost",
 			TLDsFallback: []string{},
 			HTTPS:        false,
 			HTTPPort:     8080,
+			HTTPSPort:    443,
 			HostsMode:    HostsNever,
 		},
 	}
@@ -200,33 +214,41 @@ func (s Settings) FallbackURLs(site Site) []string {
 	}
 	var urls []string
 	for _, host := range hosts[1:] {
-		urls = append(urls, hostnames.FormatURL(host, s.Hostnames.HTTPPort, false)+"/")
+		urls = append(urls, hostnames.FormatURL(host, s.PublicPort(), s.Hostnames.HTTPS)+"/")
 	}
 	return urls
 }
 
 // PrimaryURLPattern returns the primary route shape for command output.
 func (s Settings) PrimaryURLPattern() string {
-	return hostnames.FormatURL("<slug>."+s.primaryTLD(), s.Hostnames.HTTPPort, false) + "/"
+	return hostnames.FormatURL("<slug>."+s.primaryTLD(), s.PublicPort(), s.Hostnames.HTTPS) + "/"
 }
 
 // FallbackURLPatterns returns the distinct explicit alternative route shapes.
 func (s Settings) FallbackURLPatterns() []string {
 	var patterns []string
 	for _, tld := range s.fallbackTLDs() {
-		patterns = append(patterns, hostnames.FormatURL("<slug>."+tld, s.Hostnames.HTTPPort, false)+"/")
+		patterns = append(patterns, hostnames.FormatURL("<slug>."+tld, s.PublicPort(), s.Hostnames.HTTPS)+"/")
 	}
 	return patterns
 }
 
-// SiteURL is the preferred HTTP URL a site is reachable at through the proxy.
+// SiteURL is the preferred public URL a site is reachable at through the proxy.
 // app.Load validates settings and registry routes before URL helpers are used.
 func (s Settings) SiteURL(site Site) string {
 	host, err := s.PrimaryHostname(site)
 	if err != nil {
 		return ""
 	}
-	return hostnames.FormatURL(host, s.Hostnames.HTTPPort, false) + "/"
+	return hostnames.FormatURL(host, s.PublicPort(), s.Hostnames.HTTPS) + "/"
+}
+
+// PublicPort is the primary serving port, not Caddy's HTTP redirect port.
+func (s Settings) PublicPort() int {
+	if s.Proxy.Engine == CaddyEngine {
+		return s.Hostnames.HTTPSPort
+	}
+	return s.Hostnames.HTTPPort
 }
 
 func settingsPath() string { return filepath.Join(ConfigDir(), "config.toml") }
@@ -243,6 +265,9 @@ type rawSettings struct {
 	ProxyPort      *int                 `toml:"proxy_port"`
 	DomainSuffix   *string              `toml:"domain_suffix"`
 	Hostnames      *rawHostnameSettings `toml:"hostnames"`
+	Proxy          *struct {
+		Engine *string `toml:"engine"`
+	} `toml:"proxy"`
 }
 
 type rawHostnameSettings struct {
@@ -250,6 +275,7 @@ type rawHostnameSettings struct {
 	TLDsFallback *[]string  `toml:"tlds_fallback"`
 	HTTPS        *bool      `toml:"https"`
 	HTTPPort     *int       `toml:"http_port"`
+	HTTPSPort    *int       `toml:"https_port"`
 	HostsMode    *HostsMode `toml:"hosts_mode"`
 	SyncHosts    *bool      `toml:"sync_hosts"`
 	EnableMDNS   *bool      `toml:"enable_mdns"`
@@ -303,6 +329,13 @@ func LoadSettingsWithSource() (Settings, SettingsSource, error) {
 	if err := toml.Unmarshal(data, &raw); err != nil {
 		return s, source, err
 	}
+	if raw.Proxy != nil && raw.Proxy.Engine != nil {
+		s.Proxy.Engine = *raw.Proxy.Engine
+	}
+	if s.Proxy.Engine == CaddyEngine {
+		s.Hostnames.HTTPS = true
+		s.Hostnames.HTTPPort = 80
+	}
 	if raw.PortRangeStart != nil {
 		s.PortRangeStart = *raw.PortRangeStart
 	}
@@ -321,6 +354,9 @@ func LoadSettingsWithSource() (Settings, SettingsSource, error) {
 		}
 		if h.HTTPPort != nil {
 			s.Hostnames.HTTPPort = *h.HTTPPort
+		}
+		if h.HTTPSPort != nil {
+			s.Hostnames.HTTPSPort = *h.HTTPSPort
 		}
 		if h.HostsMode != nil {
 			s.Hostnames.HostsMode = *h.HostsMode
@@ -347,8 +383,26 @@ func LoadSettingsWithSource() (Settings, SettingsSource, error) {
 	return s, source, s.Validate()
 }
 
-// Validate verifies the active HTTP hostname contract.
+// Validate verifies the engine, listeners, and hostname contract.
 func (s Settings) Validate() error {
+	switch s.Proxy.Engine {
+	case NativeEngine:
+		if s.Hostnames.HTTPS {
+			return errors.New("native proxy does not support HTTPS; select proxy.engine = \"caddy\"")
+		}
+	case CaddyEngine:
+		if !s.Hostnames.HTTPS {
+			return errors.New("Caddy requires hostnames.https = true")
+		}
+		if s.Hostnames.HTTPPort == s.Hostnames.HTTPSPort {
+			return errors.New("Caddy HTTP and HTTPS ports must be distinct")
+		}
+	default:
+		return fmt.Errorf("proxy.engine must be native or caddy, got %q", s.Proxy.Engine)
+	}
+	if s.Hostnames.HTTPSPort < 1 || s.Hostnames.HTTPSPort > 65535 {
+		return errors.New("hostnames.https_port must be between 1 and 65535")
+	}
 	if s.Hostnames.HTTPPort < 1 || s.Hostnames.HTTPPort > 65535 {
 		return fmt.Errorf("hostnames.http_port must be between 1 and 65535")
 	}
@@ -359,9 +413,6 @@ func (s Settings) Validate() error {
 		if err := hostnames.ValidateTLD(tld); err != nil {
 			return fmt.Errorf("hostnames.tlds_fallback[%d]: %w", i, err)
 		}
-	}
-	if s.Hostnames.HTTPS {
-		return errors.New("hostnames.https is unsupported: HTTPS listener support has not landed")
 	}
 	switch s.Hostnames.HostsMode {
 	case HostsAuto, HostsAlways, HostsNever:

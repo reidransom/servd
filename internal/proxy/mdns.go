@@ -117,7 +117,7 @@ func (s *Server) reconcileMDNS(sites []config.Site) error {
 	}
 	sort.Strings(hostnames)
 	for _, hostname := range hostnames {
-		if err := publisher.Publish(ctx, hostname, s.settings.Hostnames.HTTPPort, ip); err != nil {
+		if err := publisher.Publish(ctx, hostname, s.settings.PublicPort(), ip); err != nil {
 			return err
 		}
 	}

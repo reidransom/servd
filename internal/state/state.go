@@ -114,10 +114,33 @@ func (s *State) Get(slug string) (Entry, bool) {
 	return e, ok
 }
 
-// EntryAlive reports whether e's process is alive and still plausibly ours.
-// New entries carry an OS-specific identity to guard against PID reuse. PGID
-// remains as a compatibility check for state written by older Unix releases.
+// EntryAlive requires the recorded controller and, in Caddy mode, its owned child.
 func EntryAlive(e Entry) bool {
+	if !EntryProcessAlive(e) {
+		return false
+	}
+	if e.Proxy != nil {
+		if e.Proxy.Validate(e.Port) != nil {
+			return false
+		}
+		if child := e.Proxy.Caddy; child != nil {
+			return ProcessMatches(child.PID, child.Identity)
+		}
+	}
+	return true
+}
+
+// ProcessMatches checks a strict owned process identity before control or signals.
+func ProcessMatches(pid int, identity uint64) bool {
+	if identity == 0 || !ProcessAlive(pid) {
+		return false
+	}
+	actual, err := ProcessIdentity(pid)
+	return err == nil && actual == identity
+}
+
+// EntryProcessAlive checks the controller only, including legacy PGID records.
+func EntryProcessAlive(e Entry) bool {
 	if !ProcessAlive(e.PID) {
 		return false
 	}
