@@ -85,7 +85,7 @@ func DefaultSettings() Settings {
 			TLDsFallback: []string{},
 			HTTPS:        false,
 			HTTPPort:     8080,
-			HostsMode:    HostsAuto,
+			HostsMode:    HostsNever,
 		},
 	}
 }

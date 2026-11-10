@@ -35,7 +35,7 @@ The landing page, `servd open`, `servd copy`, status tables, dashboard links, an
 
 ## Hosts-file ownership
 
-Automatic synchronization and `servd hosts sync` own only primary names in a managed block mapped to loopback. `hosts_mode` is `auto`, `always`, or `never`; `never` disables automatic synchronization but not explicit hosts commands. Safari can need primary `.localhost` entries even in auto mode. Inspect stale managed lines with `servd hosts status` and remove only servd's block with `servd hosts clean`.
+Automatic synchronization and `servd hosts sync` own only primary names in a managed block mapped to loopback. `hosts_mode` defaults to `never`, disabling automatic synchronization but not explicit hosts commands. Set it to `auto` for synchronization when needed, or `always` to enable it unconditionally. Safari can need primary `.localhost` entries in auto mode. Changing the mode does not remove existing entries; inspect them with `servd hosts status` and remove only servd's block with `servd hosts clean`.
 
 Fallback names are your DNS or hosts-file responsibility. They may deliberately resolve elsewhere and servd never writes them to loopback.
 
