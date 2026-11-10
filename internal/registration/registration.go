@@ -7,6 +7,7 @@ import (
 	"github.com/reidransom/servd/internal/hostnames"
 	"github.com/reidransom/servd/internal/launcher"
 	"github.com/reidransom/servd/internal/netcheck"
+	"github.com/reidransom/servd/internal/state"
 	"path/filepath"
 	"slices"
 )
@@ -72,14 +73,25 @@ func AddSite(reg *config.Registry, settings config.Settings, in AddParams) (conf
 			return config.Site{}, fmt.Errorf("invalid detected host prefix %q: %w", prefix, err)
 		}
 	}
+	runtime, err := state.Load()
+	if err != nil {
+		return config.Site{}, err
+	}
+	reserved, err := ReservedPorts(settings, runtime)
+	if err != nil {
+		return config.Site{}, err
+	}
 	port := in.Port
 	if port == 0 {
-		port, err = NextFreePort(reg, settings)
+		port, err = NextFreePort(reg, settings, reserved)
 		if err != nil {
 			return config.Site{}, err
 		}
 	} else if reg.HasPort(port) {
 		return config.Site{}, fmt.Errorf("port %d already assigned", port)
+	}
+	if reserved[port] {
+		return config.Site{}, fmt.Errorf("port %d is reserved for a public proxy listener", port)
 	}
 	site := config.Site{Slug: slug, HostPrefix: prefix, Path: abs, Port: port, Cmd: in.Cmd}
 	if _, err := settings.RouteHostnames(site); err != nil {
@@ -128,15 +140,46 @@ func RemoveSite(reg *config.Registry, slug string) error {
 	return nil
 }
 
-// NextFreePort returns the lowest port at or above settings.PortRangeStart
-// that is unused in the registry, isn't the proxy listener, and isn't
-// currently bound by some other process on the host.
-func NextFreePort(reg *config.Registry, settings config.Settings) (int, error) {
+// ReservedPorts takes one inventory of configured and live public listeners for
+// a registration/start operation. Include the supplied snapshot as well: a TUI
+// caller may be displaying launched settings rather than next-start settings.
+func ReservedPorts(settings config.Settings, runtime *state.State) (map[int]bool, error) {
+	reserved := make(map[int]bool, 6)
+	add := func(settings config.Settings) {
+		reserved[settings.Hostnames.HTTPPort] = true
+		if settings.Proxy.Engine == config.CaddyEngine {
+			reserved[settings.Hostnames.HTTPSPort] = true
+		}
+	}
+	add(settings)
+	desired, source, err := config.LoadSettingsWithSource()
+	if err != nil {
+		return nil, err
+	}
+	if source.ConfigPresent {
+		add(desired)
+	}
+	if entry, ok := runtime.Get("__proxy"); ok && state.EntryAlive(entry) {
+		if entry.Proxy == nil {
+			reserved[entry.Port] = true // legacy native worker
+		} else {
+			reserved[entry.Proxy.HTTPPort] = true
+			if entry.Proxy.Engine == config.CaddyEngine {
+				reserved[entry.Proxy.HTTPSPort] = true
+			}
+		}
+	}
+	return reserved, nil
+}
+
+// NextFreePort returns the lowest unassigned, unbound backend port, excluding
+// the public listener inventory computed once by the calling operation.
+func NextFreePort(reg *config.Registry, settings config.Settings, reserved map[int]bool) (int, error) {
 	if settings.PortRangeStart < 1 || settings.PortRangeStart > 65535 {
 		return 0, fmt.Errorf("port_range_start must be between 1 and 65535")
 	}
 	for p := settings.PortRangeStart; p <= 65535; p++ {
-		if !reg.HasPort(p) && p != settings.Hostnames.HTTPPort && netcheck.PortFree(settings.BindHost, p) {
+		if !reg.HasPort(p) && !reserved[p] && netcheck.PortFree(settings.BindHost, p) {
 			return p, nil
 		}
 	}

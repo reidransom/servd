@@ -76,8 +76,12 @@ func Start(site config.Site, settings config.Settings) error {
 			return err
 		}
 	}
+	reserved, err := registration.ReservedPorts(settings, st)
+	if err != nil {
+		return err
+	}
 
-	if site.Port == settings.Hostnames.HTTPPort || !netcheck.PortFree(settings.BindHost, site.Port) {
+	if reserved[site.Port] || !netcheck.PortFree(settings.BindHost, site.Port) {
 		err := config.MutateRegistry(func(reg *config.Registry) error {
 			registered := reg.Find(site.Slug)
 			if registered == nil {
@@ -85,9 +89,9 @@ func Start(site config.Site, settings config.Settings) error {
 			}
 			// Another start may already have replaced the saved port.
 			port := registered.Port
-			if port == settings.Hostnames.HTTPPort || !netcheck.PortFree(settings.BindHost, port) {
+			if reserved[port] || !netcheck.PortFree(settings.BindHost, port) {
 				var err error
-				port, err = registration.NextFreePort(reg, settings)
+				port, err = registration.NextFreePort(reg, settings, reserved)
 				if err != nil {
 					return err
 				}

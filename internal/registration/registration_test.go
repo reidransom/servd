@@ -1,12 +1,14 @@
 package registration
 
 import (
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/reidransom/servd/internal/config"
+	"github.com/reidransom/servd/internal/state"
 )
 
 func testSettings() config.Settings {
@@ -31,12 +33,12 @@ func TestNextFreePortExhaustedRange(t *testing.T) {
 	settings := testSettings()
 	settings.PortRangeStart = 65535
 	reg := &config.Registry{Sites: []config.Site{{Slug: "last-port", Port: 65535}}}
-	if _, err := NextFreePort(reg, settings); err == nil || !strings.Contains(err.Error(), "no free backend port") {
+	if _, err := NextFreePort(reg, settings, nil); err == nil || !strings.Contains(err.Error(), "no free backend port") {
 		t.Fatalf("exhausted range error = %v", err)
 	}
 	for _, start := range []int{0, -1, 65536} {
 		settings.PortRangeStart = start
-		if _, err := NextFreePort(&config.Registry{}, settings); err == nil {
+		if _, err := NextFreePort(&config.Registry{}, settings, nil); err == nil {
 			t.Errorf("invalid range start %d succeeded", start)
 		}
 	}
@@ -206,5 +208,92 @@ func TestRenameSiteRejectsHostnameOverflowWithoutChangingIdentity(t *testing.T) 
 	}
 	if reg.Sites[0].Slug != "a" || reg.Sites[0].HostPrefix != "auth" {
 		t.Fatalf("failed rename changed stored identity: %+v", reg.Sites[0])
+	}
+}
+
+func TestRegistrationReservesDesiredAndLaunchedPublicPorts(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	identity, err := state.ProcessIdentity(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	desired := testSettings()
+	desired.Proxy.Engine, desired.Hostnames.HTTPS = config.CaddyEngine, true
+	desired.Hostnames.HTTPPort, desired.Hostnames.HTTPSPort = 42120, 42121
+	if err := config.SaveSettings(desired); err != nil {
+		t.Fatal(err)
+	}
+	launched := desired
+	launched.Hostnames.HTTPPort, launched.Hostnames.HTTPSPort = 42122, 42123
+	if err := state.Mutate(func(st *state.State) error {
+		st.Entries["__proxy"] = state.Entry{
+			Slug: "__proxy", PID: os.Getpid(), Identity: identity, Port: launched.PublicPort(),
+			Proxy: state.CaddyProxyRuntime(launched, state.CaddyRuntime{PID: os.Getpid(), Identity: identity, AdminAddress: "127.0.0.1:19019"}),
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, port := range []int{42120, 42121, 42122, 42123} {
+		// Even a caller holding only the effective/display settings must reserve
+		// the next-start listeners as well as the launched ones.
+		settings := launched
+		settings.PortRangeStart = port
+		reg := &config.Registry{}
+		if _, err := AddSite(reg, settings, AddParams{Path: t.TempDir(), Slug: "explicit", Port: port, Cmd: "serve"}); err == nil || !strings.Contains(err.Error(), "reserved") {
+			t.Fatalf("explicit public port %d was not rejected: %v", port, err)
+		}
+		site, err := AddSite(reg, settings, AddParams{Path: t.TempDir(), Slug: "automatic", Cmd: "serve"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if site.Port <= 42123 {
+			t.Fatalf("allocation from %d selected public port %d", port, site.Port)
+		}
+	}
+}
+
+func TestNativeUnusedHTTPSAndDeadLivePortsRemainAvailable(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := listener.Addr().(*net.TCPAddr).Port
+	_ = listener.Close()
+	settings := testSettings()
+	settings.Hostnames.HTTPSPort, settings.PortRangeStart = port, port
+	if err := state.Mutate(func(st *state.State) error {
+		st.Entries["__proxy"] = state.Entry{Slug: "__proxy", Port: port}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	site, err := AddSite(&config.Registry{}, settings, AddParams{Path: t.TempDir(), Slug: "native", Cmd: "serve"})
+	if err != nil || site.Port != port {
+		t.Fatalf("unused native HTTPS/dead listener reserved port %d: %+v, %v", port, site, err)
+	}
+}
+
+func TestRegistrationReservesLegacyNativeLivePort(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	identity, err := state.ProcessIdentity(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := state.Mutate(func(st *state.State) error {
+		st.Entries["__proxy"] = state.Entry{Slug: "__proxy", PID: os.Getpid(), Identity: identity, Port: 42125}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	settings := testSettings()
+	settings.PortRangeStart = 42125
+	site, err := AddSite(&config.Registry{}, settings, AddParams{Path: t.TempDir(), Slug: "legacy", Cmd: "serve"})
+	if err != nil || site.Port <= 42125 {
+		t.Fatalf("legacy listener was allocated: %+v, %v", site, err)
 	}
 }

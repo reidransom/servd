@@ -11,9 +11,11 @@ the dedicated foreground/background Caddy controller are implemented. Startup
 validates complete JSON and verifies local-CA TLS for the initial exact inventory
 before publishing active state. Recorded controller/child identities govern
 status/down independently of desired edits. Shared URL helpers understand HTTPS.
-Live Caddy registry reconciliation/backend allocation, extended public status
-JSON, and complete TUI integration remain subsequent tasks; this contract marks
-those intended behaviors rather than claiming they are available now.
+Live registry add/remove/rename and backend-port replacement now reconcile into
+complete validated Caddy reloads using the immutable launch snapshot. Rejected
+updates retain the last-applied routes/landing and log failure; corrected registry
+contents apply normally. Extended public status JSON and complete TUI integration
+remain subsequent tasks.
 
 ## Scope and ownership
 
@@ -76,6 +78,14 @@ backend ports are distinct: allocation excludes both desired and live public
 ports (native HTTP only; Caddy HTTP and HTTPS). Healthy running apps are never
 reassigned/restarted just because settings changed. A conflicting stopped app's
 saved port uses the existing replacement/allocation path.
+
+Registration (including explicit backend ports) and stopped-app startup take one
+reservation inventory per operation: supplied settings, configured next-start
+settings, and the live recorded endpoint. Native reserves only HTTP; Caddy reserves
+HTTP and HTTPS. Legacy live native state reserves its recorded port. Dead state
+does not reserve old listeners. Port scanning uses this inventory without repeated
+settings/state loads. An already-live app remains untouched even when a desired
+listener edit conflicts with its running backend port.
 
 ## Active runtime and public interfaces
 
@@ -219,6 +229,21 @@ Apply a **complete native JSON document**, not piecemeal API patches:
    document for rollback. Log rejected registry/config versions through existing
    error presentation, keeping the previous working routes and landing together.
    A corrected registry is applied normally. Do not restart app backends.
+
+The running Caddy worker observes `sites.toml` once per second, comparing complete
+file contents so atomic replacement, removal, and same-timestamp corrections are
+observed. It logs a rejected version once rather than revalidating it continuously;
+observed bytes are not successful convergence. Only a validated, loaded,
+CA-verified candidate promotes both the applied route inventory and persisted
+JSON. A registry deletion is an empty inventory, retaining the generated landing.
+Desired configuration edits never change a launched worker's hostname family,
+engine, bind address, or public listeners.
+
+Caddy's control worker also owns primary mDNS publishers without starting a native
+HTTP server. Accepted reloads update the published site set and landing name;
+rejections leave that set unchanged. Address-change republishing uses the latest
+accepted inventory. Explicit fallbacks remain the user's resolution responsibility,
+and publisher shutdown belongs to the controller, not app processes.
 
 Stop targets the recorded worker/child, regardless of desired engine edits. Use
 the owned admin `POST /stop` for graceful cross-platform Caddy shutdown; wait for

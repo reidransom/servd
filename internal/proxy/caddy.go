@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pelletier/go-toml/v2"
 	"github.com/reidransom/servd/internal/config"
 	"github.com/reidransom/servd/internal/state"
 )
@@ -42,6 +43,9 @@ type caddyController struct {
 	applied      []byte
 	appliedSites []config.Site
 	mdns         *Server
+	registrySeen bool
+	registryData []byte // last observed bytes, not a claim of successful application
+	registryErr  string
 }
 
 func caddyPath(name string) string { return filepath.Join(config.StateDir(), "caddy", name) }
@@ -210,9 +214,8 @@ func startCaddyController(ctx context.Context, launch caddyLaunch, childStarted 
 		return nil, fmt.Errorf("Caddy HTTPS startup failed (HTTP :%d, HTTPS :%d; see %s): %w\n%s", launch.Settings.Hostnames.HTTPPort, launch.Settings.Hostnames.HTTPSPort, logFile.Name(), err, controllerDiagnostics())
 	}
 	// Reuse only mDNS publication, never the native data-plane server.
-	sites := append([]config.Site{}, registry.Sites...)
-	sites = append(sites, config.Site{Slug: "servd"})
-	c.mdns = &Server{settings: launch.Settings, sites: sites}
+	c.mdns = &Server{settings: launch.Settings}
+	c.reconcileMDNS(registry.Sites)
 	if err := c.mdns.startMDNS(ctx); err != nil {
 		return nil, err
 	}
@@ -389,7 +392,61 @@ func (c *caddyController) apply(ctx context.Context, sites []config.Site) error 
 		return rollback(err)
 	}
 	c.applied, c.appliedSites = candidate, append([]config.Site{}, sites...)
+	c.reconcileMDNS(sites)
 	return nil
+}
+
+// reconcileMDNS tracks only accepted routes, including the Caddy-only landing.
+// Keep Server.sites current for LAN-address republishing as well as this reload.
+func (c *caddyController) reconcileMDNS(sites []config.Site) {
+	if c.mdns == nil {
+		return
+	}
+	publishedSites := make([]config.Site, len(sites)+1)
+	copy(publishedSites, sites)
+	publishedSites[len(sites)] = config.Site{Slug: "servd"}
+	c.mdns.mu.Lock()
+	c.mdns.sites = publishedSites
+	c.mdns.mu.Unlock()
+	if err := c.mdns.reconcileMDNS(publishedSites); err != nil {
+		log.Printf("proxy: Caddy routes applied, but mDNS reconciliation failed: %v", err)
+	}
+}
+
+// reloadRegistry observes bytes rather than mtime, including atomic replacement,
+// deletion, and corrections that happen within a filesystem timestamp tick.
+// Rejected bytes are remembered only to suppress repeated validation/log noise;
+// applied/appliedSites remain the last verified inventory.
+func (c *caddyController) reloadRegistry(ctx context.Context) {
+	data, err := os.ReadFile(config.RegistryPath())
+	if errors.Is(err, os.ErrNotExist) {
+		data, err = nil, nil
+	}
+	if err != nil {
+		if c.registryErr != err.Error() {
+			log.Printf("proxy: Caddy registry read failed: %v", err)
+			c.registryErr = err.Error()
+		}
+		return
+	}
+	c.registryErr = ""
+	if c.registrySeen && bytes.Equal(data, c.registryData) {
+		return
+	}
+	c.registrySeen, c.registryData = true, data
+	var registry config.Registry
+	if err := toml.Unmarshal(data, &registry); err != nil {
+		log.Printf("proxy: Caddy registry update rejected, retaining last-applied routes and landing: %v", err)
+		return
+	}
+	if reflect.DeepEqual(registry.Sites, c.appliedSites) || len(registry.Sites) == 0 && len(c.appliedSites) == 0 {
+		return
+	}
+	if err := c.apply(ctx, registry.Sites); err != nil {
+		log.Printf("proxy: Caddy registry update failed (last-applied inventory: %d site(s)): %v", len(c.appliedSites), err)
+		return
+	}
+	log.Printf("proxy: Caddy registry update applied: %d site(s)", len(registry.Sites))
 }
 
 func (c *caddyController) shutdown() {
@@ -457,14 +514,22 @@ func RunCaddyWorker(path string, output io.Writer) error {
 	if err := encoder.Encode(caddyWorkerMessage{Ready: true}); err != nil {
 		return err
 	}
-	select {
-	case <-ctx.Done():
-		return nil
-	case <-controller.done:
-		if controller.exitErr == nil {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	// Catch mutations made while startup validation/certificates were pending.
+	controller.reloadRegistry(ctx)
+	for {
+		select {
+		case <-ctx.Done():
 			return nil
+		case <-controller.done:
+			if controller.exitErr == nil {
+				return nil
+			}
+			return fmt.Errorf("owned Caddy exited: %w", controller.exitErr)
+		case <-ticker.C:
+			controller.reloadRegistry(ctx)
 		}
-		return fmt.Errorf("owned Caddy exited: %w", controller.exitErr)
 	}
 }
 

@@ -134,6 +134,108 @@ func TestStartReplacesOccupiedPort(t *testing.T) {
 	}
 }
 
+func TestStartReplacesStoppedPublicPortButLeavesHealthyAppAlone(t *testing.T) {
+	for _, source := range []string{"desired-http", "desired-https", "live-http", "live-https", "native-http", "legacy-http"} {
+		t.Run(source, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			t.Setenv("XDG_STATE_HOME", t.TempDir())
+			t.Setenv("SERVD_SUPERVISOR_CHILD", "1")
+			settings := config.DefaultSettings()
+			settings.PortRangeStart = 42130
+			saved := availablePort(t)
+			settings.Proxy.Engine, settings.Hostnames.HTTPS = config.CaddyEngine, true
+			settings.Hostnames.HTTPPort, settings.Hostnames.HTTPSPort = 42130, 42131
+			live := settings
+			live.Hostnames.HTTPPort, live.Hostnames.HTTPSPort = 42132, 42133
+			switch source {
+			case "desired-http":
+				settings.Hostnames.HTTPPort = saved
+			case "desired-https":
+				settings.Hostnames.HTTPSPort = saved
+			case "live-http":
+				live.Hostnames.HTTPPort = saved
+			case "live-https":
+				live.Hostnames.HTTPSPort = saved
+			case "native-http", "legacy-http":
+				settings.Proxy.Engine, settings.Hostnames.HTTPS = config.NativeEngine, false
+				live = settings
+				live.Hostnames.HTTPPort = saved
+				if source == "native-http" {
+					settings.Hostnames.HTTPPort = saved
+				}
+			}
+			if err := config.SaveSettings(settings); err != nil {
+				t.Fatal(err)
+			}
+			identity, err := state.ProcessIdentity(os.Getpid())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := state.Mutate(func(st *state.State) error {
+				entry := state.Entry{Slug: "__proxy", PID: os.Getpid(), Identity: identity, Port: live.PublicPort()}
+				if source != "legacy-http" {
+					if live.Proxy.Engine == config.CaddyEngine {
+						entry.Proxy = state.CaddyProxyRuntime(live, state.CaddyRuntime{PID: os.Getpid(), Identity: identity, AdminAddress: "127.0.0.1:19019"})
+					} else {
+						entry.Proxy = state.NativeProxyRuntime(live)
+					}
+				}
+				st.Entries["__proxy"] = entry
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			site := config.Site{
+				Slug: "reserved-port", Path: t.TempDir(), Port: saved,
+				Cmd: launcher.ShellJoin([]string{os.Args[0], "-test.run=^TestSupervisorChildProcess$", "-test.timeout={port}s"}),
+			}
+			if err := (&config.Registry{Sites: []config.Site{site}}).Save(); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = Stop(site.Slug) })
+			if err := Start(site, settings); err != nil {
+				t.Fatal(err)
+			}
+			if err := WaitReady(site, settings, 5*time.Second); err != nil {
+				t.Fatal(err)
+			}
+			runtime, err := state.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			entry, _ := runtime.Get(site.Slug)
+			registry, err := config.LoadRegistry()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if entry.Port == saved || entry.Port != registry.Find(site.Slug).Port || !strings.Contains(entry.Cmd, fmt.Sprintf("-test.timeout=%ds", entry.Port)) {
+				t.Fatalf("saved public port not replaced consistently: runtime=%+v registry=%+v", entry, registry.Sites)
+			}
+			// A next-start listener edit is not permission to restart/reassign a
+			// healthy app, even when its running port is now reserved.
+			settings.Hostnames.HTTPPort = entry.Port
+			if err := config.SaveSettings(settings); err != nil {
+				t.Fatal(err)
+			}
+			if err := Start(site, settings); err != nil {
+				t.Fatal(err)
+			}
+			runtime, err = state.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			again, _ := runtime.Get(site.Slug)
+			registry, err = config.LoadRegistry()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if again.PID != entry.PID || again.Identity != entry.Identity || again.Port != entry.Port || registry.Find(site.Slug).Port != entry.Port {
+				t.Fatalf("healthy app changed after listener edit: before=%+v after=%+v", entry, again)
+			}
+		})
+	}
+}
+
 func TestStartReportsFailureLog(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("SERVD_SUPERVISOR_FAILURE", "1")

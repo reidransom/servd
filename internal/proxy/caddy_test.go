@@ -1,12 +1,17 @@
 package proxy
 
 import (
+	"bytes"
 	"context"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -208,5 +213,118 @@ func TestFailedStartupNeverStopsUnprovenAdminService(t *testing.T) {
 	}
 	if state.ProcessMatches(controller.child.PID, controller.child.Identity) {
 		t.Fatal("failed startup left its owned child alive")
+	}
+}
+
+func TestCaddyRejectedRegistryRetainsRoutesLandingAndPublishers(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	settings := caddySettings()
+	sites := []config.Site{{Slug: "demo", Port: 4001}}
+	controller := &caddyController{
+		launch:       caddyLaunch{Settings: settings},
+		options:      CaddyConfigOptions{HTTPSPort: settings.Hostnames.HTTPSPort, AdminAddress: "127.0.0.1:19019", StorageRoot: t.TempDir()},
+		appliedSites: sites,
+		mdns:         &Server{settings: settings},
+	}
+	controller.reconcileMDNS(sites)
+	previous, err := GenerateCaddyConfig(settings, sites, controller.options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	controller.applied = previous
+	if err := config.WriteAtomic(caddyPath("config.json"), previous); err != nil {
+		t.Fatal(err)
+	}
+	// A desired hostname edit must not make this landing collision valid for
+	// the running controller. No executable is provided: rejection is local.
+	desired := config.DefaultSettings()
+	desired.Hostnames.TLD = "next.test"
+	if err := config.SaveSettings(desired); err != nil {
+		t.Fatal(err)
+	}
+	var diagnostics bytes.Buffer
+	output := log.Writer()
+	log.SetOutput(&diagnostics)
+	defer log.SetOutput(output)
+	for _, candidate := range []string{"[[not valid", "[[site]]\nslug = 'servd'\nport = 4002\n"} {
+		if err := config.WriteAtomic(config.RegistryPath(), []byte(candidate)); err != nil {
+			t.Fatal(err)
+		}
+		controller.reloadRegistry(context.Background())
+		if !bytes.Equal(controller.applied, previous) || !reflect.DeepEqual(controller.appliedSites, sites) {
+			t.Fatal("rejected registry replaced last verified routes/landing")
+		}
+		persisted, err := os.ReadFile(caddyPath("config.json"))
+		if err != nil || !bytes.Equal(persisted, previous) {
+			t.Fatalf("rejected registry promoted persisted JSON: %v", err)
+		}
+		if !reflect.DeepEqual(controller.mdns.sites, []config.Site{sites[0], {Slug: "servd"}}) {
+			t.Fatal("rejected registry changed publication ownership")
+		}
+		size := diagnostics.Len()
+		controller.reloadRegistry(context.Background())
+		if diagnostics.Len() != size {
+			t.Fatal("unchanged rejection was logged repeatedly")
+		}
+	}
+	if !strings.Contains(diagnostics.String(), "rejected") || !strings.Contains(diagnostics.String(), "landing page") || strings.Contains(diagnostics.String(), "update applied") {
+		t.Fatalf("rejection diagnostics did not distinguish convergence: %s", diagnostics.String())
+	}
+	// Restoring the previous accepted inventory is a correction, not a need to
+	// invoke Caddy or mutate its last-applied document.
+	if err := (&config.Registry{Sites: sites}).Save(); err != nil {
+		t.Fatal(err)
+	}
+	controller.reloadRegistry(context.Background())
+	if !bytes.Equal(controller.applied, previous) {
+		t.Fatal("correction to last-applied inventory disturbed its configuration")
+	}
+}
+
+func TestCaddyPublisherOwnershipWithoutNativeServing(t *testing.T) {
+	var binary string
+	switch runtime.GOOS {
+	case "darwin":
+		binary = "dns-sd"
+	case "linux":
+		binary = "avahi-publish-address"
+	default:
+		t.Skip("mDNS publishing is unsupported on this platform")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, binary), []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	settings := caddySettings()
+	settings.Hostnames.TLD = "declared.test"
+	settings.Hostnames.EnableMDNS = true
+	settings.Hostnames.LANIP = "192.0.2.10"
+	settings.Hostnames.TLDsFallback = []string{"localhost", "fallback.test"}
+	controller := &caddyController{launch: caddyLaunch{Settings: settings}, mdns: &Server{settings: settings}}
+	controller.reconcileMDNS([]config.Site{{Slug: "demo", HostPrefix: "branch"}})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := controller.mdns.startMDNS(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer controller.mdns.stopMDNS()
+	publisher := controller.mdns.publisher
+	if got := publisher.Published(); !reflect.DeepEqual(got, []string{"branch.demo.local", "servd.local"}) {
+		t.Fatalf("Caddy primary/landing publication = %v", got)
+	}
+	controller.reconcileMDNS([]config.Site{{Slug: "renamed"}})
+	if got := publisher.Published(); !reflect.DeepEqual(got, []string{"renamed.local", "servd.local"}) {
+		t.Fatalf("accepted route publication = %v", got)
+	}
+	controller.mdns.replaceLANIP("192.0.2.11", "192.0.2.10")
+	if got := publisher.Published(); !reflect.DeepEqual(got, []string{"renamed.local", "servd.local"}) {
+		t.Fatalf("LAN-address change republished stale route set: %v", got)
+	}
+	controller.mdns.stopMDNS()
+	if got := publisher.Published(); len(got) != 0 {
+		t.Fatalf("controller shutdown left publishers: %v", got)
 	}
 }

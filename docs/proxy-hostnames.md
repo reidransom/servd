@@ -37,7 +37,9 @@ The instance's public CA certificate is `<StateDir>/caddy/data/pki/authorities/l
 
 To switch engines, edit desired settings, then run `servd proxy down` followed by `servd proxy up`. Status/down keep using the recorded live engine even after edits, and `up` against a live instance reports the down/up instruction instead of hot-switching. App backends are not restarted. The dedicated CA/data survives down/up and engine switches.
 
-Caddy lifecycle and initial registry routing are implemented. Live Caddy registry reconciliation/backend-port policy, the extended public status JSON, and complete dashboard HTTPS integration are separate implementation tasks; restart the proxy after registry edits until reconciliation lands.
+Both engines observe registry changes without a proxy restart. Caddy validates and atomically reloads the complete routes and landing page for add/remove/rename and backend-port changes, then verifies local-CA TLS before reporting convergence in the proxy log. An invalid update is logged and retains the last-applied inventory; a corrected registry applies normally. Listener/hostname edits still require down/up. Extended public status JSON and complete dashboard HTTPS integration remain separate implementation tasks.
+
+Backend allocation excludes both configured next-start and active public listeners: HTTP for native, HTTP plus HTTPS for Caddy. Explicit registration on a reserved listener port fails. When a stopped app's saved backend port is reserved or occupied, `servd up` saves a replacement and resolves its command/`PORT` using that port; live routes follow the registry change. Healthy running apps are not reassigned or restarted because listener settings changed.
 
 
 ## Configure exact names
@@ -71,6 +73,8 @@ Fallback names are your DNS or hosts-file responsibility. They may deliberately 
 ## mDNS
 
 `enable_mdns = true` or `servd proxy --enable-mdns` uses `.local` as the effective primary and advertises that primary on the LAN. Explicit fallback routes remain. mDNS does not change backend binding, publish arbitrary fallbacks, or turn on network exposure. macOS and Linux support publishing; Windows reports it as unsupported in `servd doctor`. `lan_ip` chooses the advertised LAN address when set; otherwise servd detects one.
+
+In Caddy mode the servd controller owns these publishers independently of native HTTP serving, including `servd.local` for the generated landing. Only accepted route updates change the published site set, and controller shutdown removes its publishers. Caddy certificates do not supply DNS resolution or publish fallback names.
 
 ## Backend request contract
 
