@@ -145,15 +145,16 @@ func newStatusCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			effective := proxy.EffectiveSettings(settings, st)
 			if jsonOut {
 				infos := make([]siteInfo, 0, len(sites))
 				for _, s := range sites {
-					infos = append(infos, newSiteInfo(settings, s, st))
+					infos = append(infos, newSiteInfo(effective, s, st))
 				}
 				if err := printJSONTo(cmd.OutOrStdout(), struct {
 					Proxy proxyInfo  `json:"proxy"`
 					Sites []siteInfo `json:"sites"`
-				}{newProxyInfo(settings, st), infos}); err != nil {
+				}{newProxyInfo(effective, st), infos}); err != nil {
 					return err
 				}
 				if len(args) == 1 && infos[0].Status == supervisor.Error.String() {
@@ -165,7 +166,6 @@ func newStatusCmd() *cobra.Command {
 				_, err := fmt.Fprintln(cmd.OutOrStdout(), "No sites registered. Run `servd add <path>`.")
 				return err
 			}
-			effective := proxy.EffectiveSettings(settings, st)
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 2, 2, ' ', 0)
 			_, _ = fmt.Fprintln(tw, "SLUG\tPORT\tSTATUS\tUPTIME\tURL")
 			var namedErr error

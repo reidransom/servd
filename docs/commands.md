@@ -60,7 +60,7 @@ Without a target, commands select only a project registered at the current direc
 
 `up`, `down`, and `restart` accept mixed slug/path lists. All targets must resolve before any site is started, stopped, or restarted. `--all` selects all registered sites, bypasses cwd inference, and cannot be combined with positional targets. Other site commands accept at most one target.
 
-`servd link` prints only the selected site's primary URL followed by a newline to stdout. It uses the live proxy's effective port and does not open a browser or touch the clipboard:
+`servd link` prints only the selected site's primary URL followed by a newline to stdout. It uses the live proxy's effective endpoint and does not open a browser or touch the clipboard:
 
 ```sh
 servd link acme
@@ -68,7 +68,9 @@ servd link ./docs/
 url=$(servd link)
 ```
 
-`servd copy` writes the selected site's primary URL to the system clipboard through the terminal's OSC 52 protocol. It uses the live proxy's effective port, emits no separate success text, and does not open a browser.
+`servd copy` writes the same primary URL to the system clipboard through the terminal's OSC 52 protocol, emits no separate success text, and does not open a browser. `servd open` prints that URL and requests it in the default browser.
+
+Public URLs in `add`, start/restart output, human/JSON status, `link`, `open`, and `copy` use native HTTP or Caddy HTTPS and its primary serving port. HTTP 80 and HTTPS 443 are omitted; custom ports and trailing `/` are retained. Live engine, port, bind, and hostname settings take precedence over desired edits until `servd proxy down` then `servd proxy up`. With the proxy stopped, URLs describe desired next-start settings and do not imply availability. Direct app addresses remain HTTP at the backend port. `servd proxy status` includes the engine's landing URL at `servd.<effective primary suffix>`; structured status exposes it as `proxy.landing_url`. See [Automation and JSON](../automation/) for the public schema.
 
 After target selection, command-resolution and operation errors are isolated per site. Bulk operations attempt all selected sites, report every failure, and exit nonzero if any fail. `status` can show all rows despite an error, while a targeted invalid site exits nonzero. `down` still stops a running site whose next command is invalid.
 

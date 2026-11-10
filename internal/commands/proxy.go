@@ -133,11 +133,11 @@ func newProxyStatusCmd(enableMDNS *bool) *cobra.Command {
 			running, pid := proxy.Running(st)
 			switch {
 			case running && proxy.Accepting(effective):
-				fmt.Printf("running (%s, pid %d) on :%d\n", effective.Proxy.Engine, pid, effective.PublicPort())
+				fmt.Printf("running (%s, pid %d) on :%d — %s\n", effective.Proxy.Engine, pid, effective.PublicPort(), effective.LandingURL())
 			case running:
-				fmt.Printf("running (%s, pid %d), public listeners not accepting on :%d\n", effective.Proxy.Engine, pid, effective.PublicPort())
+				fmt.Printf("running (%s, pid %d), public listeners not accepting on :%d — %s\n", effective.Proxy.Engine, pid, effective.PublicPort(), effective.LandingURL())
 			default:
-				fmt.Println("stopped")
+				fmt.Printf("stopped — next start (%s): %s\n", effective.Proxy.Engine, effective.LandingURL())
 			}
 			if effective.Hostnames.EnableMDNS {
 				if supported, hint := mdns.Supported(); supported {

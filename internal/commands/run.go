@@ -54,8 +54,9 @@ func newUpCmd() *cobra.Command {
 				if entry, ok := st.Get(s.Slug); ok {
 					s.Port = entry.Port
 				}
+				effective := proxy.EffectiveSettings(settings, st)
 				if jsonOut {
-					r := upResult{siteInfo: newSiteInfo(settings, s, st)}
+					r := upResult{siteInfo: newSiteInfo(effective, s, st)}
 					if err != nil {
 						r.Error = err.Error()
 					}
@@ -69,9 +70,9 @@ func newUpCmd() *cobra.Command {
 					}
 				case jsonOut:
 				case wait:
-					fmt.Printf("  %-20s ready on :%d\n", s.Slug, s.Port)
+					fmt.Printf("  %-20s ready on :%d — %s\n", s.Slug, s.Port, effective.SiteURL(s))
 				default:
-					fmt.Printf("  %-20s started on :%d\n", s.Slug, s.Port)
+					fmt.Printf("  %-20s started on :%d — %s\n", s.Slug, s.Port, effective.SiteURL(s))
 				}
 			}
 			if jsonOut {
@@ -159,7 +160,7 @@ func newRestartCmd() *cobra.Command {
 				if entry, ok := st.Get(s.Slug); ok {
 					s.Port = entry.Port
 				}
-				fmt.Printf("  %-20s restarted on :%d\n", s.Slug, s.Port)
+				fmt.Printf("  %-20s restarted on :%d — %s\n", s.Slug, s.Port, proxy.EffectiveSettings(settings, st).SiteURL(s))
 			}
 			if failed > 0 {
 				return fmt.Errorf("%d site(s) failed to restart", failed)

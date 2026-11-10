@@ -60,3 +60,46 @@ func TestEngineSettingsRejectContradictions(t *testing.T) {
 		})
 	}
 }
+
+func TestPublicURLsUseEngineServingEndpoint(t *testing.T) {
+	for _, tc := range []struct {
+		name, engine, base  string
+		httpPort, httpsPort int
+	}{
+		{"native standard", NativeEngine, "http://", 80, 443},
+		{"native custom", NativeEngine, "http://", 18080, 443},
+		{"caddy standard", CaddyEngine, "https://", 18080, 443},
+		{"caddy custom", CaddyEngine, "https://", 18080, 18443},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := DefaultSettings()
+			s.Proxy.Engine = tc.engine
+			s.Hostnames.HTTPS = tc.engine == CaddyEngine
+			s.Hostnames.HTTPPort, s.Hostnames.HTTPSPort = tc.httpPort, tc.httpsPort
+			s.Hostnames.EnableMDNS = true
+			s.Hostnames.TLDsFallback = []string{"local", "localhost", "example.test", "localhost"}
+			suffix := "/"
+			if tc.name == "native custom" {
+				suffix = ":18080/"
+			} else if tc.name == "caddy custom" {
+				suffix = ":18443/"
+			}
+			site := Site{Slug: "app", HostPrefix: "auth", Port: 4001}
+			if got, want := s.SiteURL(site), tc.base+"auth.app.local"+suffix; got != want {
+				t.Fatalf("site URL = %q, want %q", got, want)
+			}
+			if got, want := s.LandingURL(), tc.base+"servd.local"+suffix; got != want {
+				t.Fatalf("landing URL = %q, want %q", got, want)
+			}
+			if got, want := s.PrimaryURLPattern(), tc.base+"<slug>.local"+suffix; got != want {
+				t.Fatalf("primary pattern = %q, want %q", got, want)
+			}
+			if got, want := s.FallbackURLs(site), []string{tc.base + "auth.app.localhost" + suffix, tc.base + "auth.app.example.test" + suffix}; !reflect.DeepEqual(got, want) {
+				t.Fatalf("fallback URLs = %v, want %v", got, want)
+			}
+			if got, want := s.FallbackURLPatterns(), []string{tc.base + "<slug>.localhost" + suffix, tc.base + "<slug>.example.test" + suffix}; !reflect.DeepEqual(got, want) {
+				t.Fatalf("fallback patterns = %v, want %v", got, want)
+			}
+		})
+	}
+}

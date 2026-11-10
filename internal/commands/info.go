@@ -32,21 +32,27 @@ type siteInfo struct {
 	UptimeSeconds int        `json:"uptime_seconds,omitempty"`
 }
 
-// proxyInfo describes the background reverse proxy in --json output. running
-// is "pid alive"; accepting is the stronger "port answers connections".
+// proxyInfo describes the public endpoint in --json output. Running requires the
+// owned processes; accepting checks their listeners, not TLS trust or app health.
 type proxyInfo struct {
 	Running             bool     `json:"running"`
 	Accepting           bool     `json:"accepting"`
 	PID                 int      `json:"pid,omitempty"`
 	Port                int      `json:"port"`
+	Engine              string   `json:"engine"`
+	Scheme              string   `json:"scheme"`
+	HTTPPort            int      `json:"http_port"`
+	HTTPSPort           int      `json:"https_port"`
+	LandingURL          string   `json:"landing_url"`
 	PrimaryURLPattern   string   `json:"primary_url_pattern"`
 	FallbackURLPatterns []string `json:"fallback_url_patterns,omitempty"`
 	TLD                 string   `json:"tlds"`
 	TLDsFallback        []string `json:"tlds_fallback"`
 }
 
+// The info constructors take settings already resolved through EffectiveSettings
+// so a status inventory shares one live endpoint snapshot.
 func newSiteInfo(settings config.Settings, s config.Site, st *state.State) siteInfo {
-	settings = proxy.EffectiveSettings(settings, st)
 	health := supervisor.Evaluate(s, settings, st)
 	info := siteInfo{
 		Slug:      s.Slug,
@@ -72,17 +78,23 @@ func newSiteInfo(settings config.Settings, s config.Site, st *state.State) siteI
 }
 
 func newProxyInfo(settings config.Settings, st *state.State) proxyInfo {
-	settings = proxy.EffectiveSettings(settings, st)
 	running, pid := proxy.Running(st)
 	info := proxyInfo{
 		Running:             running,
 		Accepting:           running && proxy.Accepting(settings),
 		PID:                 pid,
 		Port:                settings.PublicPort(),
+		Engine:              settings.Proxy.Engine,
+		Scheme:              settings.PublicScheme(),
+		HTTPPort:            settings.Hostnames.HTTPPort,
+		LandingURL:          settings.LandingURL(),
 		PrimaryURLPattern:   settings.PrimaryURLPattern(),
 		FallbackURLPatterns: settings.FallbackURLPatterns(),
 		TLD:                 settings.Hostnames.TLD,
 		TLDsFallback:        append([]string{}, settings.Hostnames.TLDsFallback...),
+	}
+	if settings.Proxy.Engine == config.CaddyEngine {
+		info.HTTPSPort = settings.Hostnames.HTTPSPort
 	}
 	return info
 }

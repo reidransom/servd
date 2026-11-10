@@ -812,7 +812,7 @@ func (m *model) loadLog() {
 }
 
 func (m *model) proxyURL() string {
-	return m.settings.SiteURL(config.Site{Slug: "servd"})
+	return m.settings.LandingURL()
 }
 
 func (m *model) View() string {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/reidransom/servd/internal/config"
+	"github.com/reidransom/servd/internal/proxy"
 	"github.com/reidransom/servd/internal/state"
 )
 
@@ -165,11 +166,12 @@ func TestInfoSerializesFallbacksAtLiveRuntimePort(t *testing.T) {
 	st := &state.State{Entries: map[string]state.Entry{
 		"__proxy": {Slug: "__proxy", PID: os.Getpid(), Identity: identity, Port: 8080},
 	}}
+	effective := proxy.EffectiveSettings(settings, st)
 	site := config.Site{Slug: "acme", HostPrefix: "auth", Path: t.TempDir(), Port: 1}
 	data, err := json.Marshal(struct {
 		Proxy proxyInfo `json:"proxy"`
 		Site  siteInfo  `json:"site"`
-	}{newProxyInfo(settings, st), newSiteInfo(settings, site, st)})
+	}{newProxyInfo(effective, st), newSiteInfo(effective, site, st)})
 	if err != nil {
 		t.Fatal(err)
 	}

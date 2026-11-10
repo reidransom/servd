@@ -214,21 +214,21 @@ func (s Settings) FallbackURLs(site Site) []string {
 	}
 	var urls []string
 	for _, host := range hosts[1:] {
-		urls = append(urls, hostnames.FormatURL(host, s.PublicPort(), s.Hostnames.HTTPS)+"/")
+		urls = append(urls, s.publicURL(host))
 	}
 	return urls
 }
 
 // PrimaryURLPattern returns the primary route shape for command output.
 func (s Settings) PrimaryURLPattern() string {
-	return hostnames.FormatURL("<slug>."+s.primaryTLD(), s.PublicPort(), s.Hostnames.HTTPS) + "/"
+	return s.publicURL("<slug>." + s.primaryTLD())
 }
 
 // FallbackURLPatterns returns the distinct explicit alternative route shapes.
 func (s Settings) FallbackURLPatterns() []string {
 	var patterns []string
 	for _, tld := range s.fallbackTLDs() {
-		patterns = append(patterns, hostnames.FormatURL("<slug>."+tld, s.PublicPort(), s.Hostnames.HTTPS)+"/")
+		patterns = append(patterns, s.publicURL("<slug>."+tld))
 	}
 	return patterns
 }
@@ -240,7 +240,24 @@ func (s Settings) SiteURL(site Site) string {
 	if err != nil {
 		return ""
 	}
-	return hostnames.FormatURL(host, s.PublicPort(), s.Hostnames.HTTPS) + "/"
+	return s.publicURL(host)
+}
+
+// LandingURL is the proxy's site-list URL at its effective public endpoint.
+func (s Settings) LandingURL() string {
+	return s.SiteURL(Site{Slug: "servd"})
+}
+
+// PublicScheme is the serving protocol of the selected engine.
+func (s Settings) PublicScheme() string {
+	if s.Proxy.Engine == CaddyEngine {
+		return "https"
+	}
+	return "http"
+}
+
+func (s Settings) publicURL(host string) string {
+	return hostnames.FormatURL(host, s.PublicPort(), s.Proxy.Engine == CaddyEngine) + "/"
 }
 
 // PublicPort is the primary serving port, not Caddy's HTTP redirect port.

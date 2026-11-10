@@ -27,3 +27,5 @@ permalink: /cli-reference/
 | `servd` / `servd tui` | Open the interactive dashboard. |
 
 Target selection and primary URLs are described in [Commands and static serving](../commands/). `open`, `link`, `copy`, dashboard links, and ordinary status URLs always use a site's primary hostname; configured fallback aliases remain routable but are not automatically chosen.
+
+Public URLs use the live native HTTP or Caddy HTTPS endpoint, not unapplied desired settings. When stopped they describe the desired next start without claiming availability. Default protocol ports are omitted; custom ports and trailing `/` are retained. Site backend `port` and HTTP `direct_url` are unchanged. `status --json` adds always-present proxy `engine`, `scheme`, `http_port`, `https_port` (`0` native), and `landing_url`; proxy `port` is the primary serving port (Caddy HTTPS, not its HTTP redirect port). See [Automation and JSON](../automation/) for the complete schema and availability semantics.

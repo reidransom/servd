@@ -14,8 +14,9 @@ status/down independently of desired edits. Shared URL helpers understand HTTPS.
 Live registry add/remove/rename and backend-port replacement now reconcile into
 complete validated Caddy reloads using the immutable launch snapshot. Rejected
 updates retain the last-applied routes/landing and log failure; corrected registry
-contents apply normally. Extended public status JSON and complete TUI integration
-remain subsequent tasks.
+contents apply normally. CLI URL actions/output and extended public status JSON
+share the effective endpoint, including the landing URL and live-over-desired
+precedence. Complete TUI controls remain a subsequent task.
 
 ## Scope and ownership
 

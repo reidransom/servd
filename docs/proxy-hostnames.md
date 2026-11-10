@@ -37,7 +37,7 @@ The instance's public CA certificate is `<StateDir>/caddy/data/pki/authorities/l
 
 To switch engines, edit desired settings, then run `servd proxy down` followed by `servd proxy up`. Status/down keep using the recorded live engine even after edits, and `up` against a live instance reports the down/up instruction instead of hot-switching. App backends are not restarted. The dedicated CA/data survives down/up and engine switches.
 
-Both engines observe registry changes without a proxy restart. Caddy validates and atomically reloads the complete routes and landing page for add/remove/rename and backend-port changes, then verifies local-CA TLS before reporting convergence in the proxy log. An invalid update is logged and retains the last-applied inventory; a corrected registry applies normally. Listener/hostname edits still require down/up. Extended public status JSON and complete dashboard HTTPS integration remain separate implementation tasks.
+Both engines observe registry changes without a proxy restart. Caddy validates and atomically reloads the complete routes and landing page for add/remove/rename and backend-port changes, then verifies local-CA TLS before reporting convergence in the proxy log. An invalid update is logged and retains the last-applied inventory; a corrected registry applies normally. Listener/hostname edits still require down/up. CLI URLs and public JSON use the active endpoint; complete dashboard HTTPS controls remain a separate implementation task.
 
 Backend allocation excludes both configured next-start and active public listeners: HTTP for native, HTTP plus HTTPS for Caddy. Explicit registration on a reserved listener port fails. When a stopped app's saved backend port is reserved or occupied, `servd up` saves a replacement and resolves its command/`PORT` using that port; live routes follow the registry change. Healthy running apps are not reassigned or restarted because listener settings changed.
 
@@ -62,7 +62,7 @@ http_port = 8080
 
 For `acme`, the primary is `acme.localhost`; the listed suffixes are exact aliases for the same backend. They are not redirects, DNS failover, or URLs servd attempts automatically. Declared fallback order is preserved on save. Effective routes and fallback URL arrays deduplicate repeated suffixes and a suffix equal to the effective primary.
 
-The landing page, `servd open`, `servd copy`, status tables, dashboard links, and browser actions use the primary hostname only. Fallback routes work at the active proxy port; structured output exposes plural fallback URL fields where applicable.
+The landing page, `servd link`, `servd open`, `servd copy`, status tables, dashboard links, and browser actions use the primary hostname only. Fallback routes work at the active public scheme/port; structured output exposes plural fallback URL fields where applicable. HTTP 80 and HTTPS 443 are omitted from URLs, while custom ports and trailing `/` remain. Public `proxy.port` is the primary serving port (native HTTP or Caddy HTTPS), `proxy.http_port` is Caddy's redirect port in Caddy mode, and `proxy.https_port` is `0` for native. `proxy.landing_url` identifies the site-list page. Site backend `port` and HTTP `direct_url` remain separate; see [Automation and JSON](../automation/).
 
 ## Hosts-file ownership
 

@@ -2,9 +2,13 @@ package commands
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
+	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -256,6 +260,152 @@ func TestAddRejectsRemovedCmdFlagAndInvalidCommandVector(t *testing.T) {
 			command.SetArgs(tc.args)
 			if err := command.Execute(); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("add %v error = %v, want %q", tc.args, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestURLCommandsFollowLiveEndpointThenDesiredAfterStop(t *testing.T) {
+	for _, engine := range []string{config.NativeEngine, config.CaddyEngine} {
+		t.Run(engine, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			t.Setenv("XDG_STATE_HOME", t.TempDir())
+			listen := func() net.Listener {
+				t.Helper()
+				ln, err := net.Listen("tcp", "127.0.0.1:0")
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = ln.Close() })
+				return ln
+			}
+			httpListener, httpsListener := listen(), listen()
+			httpPort := httpListener.Addr().(*net.TCPAddr).Port
+			httpsPort := httpsListener.Addr().(*net.TCPAddr).Port
+			identity, err := state.ProcessIdentity(os.Getpid())
+			if err != nil {
+				t.Fatal(err)
+			}
+			active := config.DefaultSettings()
+			active.Proxy.Engine = engine
+			active.Hostnames.HTTPS = engine == config.CaddyEngine
+			active.Hostnames.HTTPPort, active.Hostnames.HTTPSPort = httpPort, httpsPort
+			active.Hostnames.TLDsFallback = []string{"example.test", "localhost", "example.test"}
+			runtime := state.NativeProxyRuntime(active)
+			scheme, publicPort, publicHTTPS := "http", httpPort, 0
+			if engine == config.CaddyEngine {
+				scheme, publicPort, publicHTTPS = "https", httpsPort, httpsPort
+				admin := listen()
+				runtime = state.CaddyProxyRuntime(active, state.CaddyRuntime{
+					PID: os.Getpid(), Identity: identity, AdminAddress: admin.Addr().String(),
+				})
+			}
+			if err := state.Mutate(func(st *state.State) error {
+				st.Entries[proxy.Slug] = state.Entry{
+					Slug: proxy.Slug, PID: os.Getpid(), Identity: identity, Port: publicPort, Proxy: runtime,
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			desired := config.DefaultSettings()
+			desired.BindHost = "127.0.0.2"
+			desired.Hostnames.TLD = "next.test"
+			desired.Hostnames.TLDsFallback = []string{"fallback.test"}
+			desired.Hostnames.HTTPPort = 18080
+			if engine == config.NativeEngine {
+				desired.Proxy.Engine, desired.Hostnames.HTTPS = config.CaddyEngine, true
+			}
+			if err := config.SaveSettings(desired); err != nil {
+				t.Fatal(err)
+			}
+			site := config.Site{Slug: "app", HostPrefix: "auth", Path: t.TempDir(), Port: 1, Cmd: "echo app"}
+			if err := (&config.Registry{Sites: []config.Site{site}}).Save(); err != nil {
+				t.Fatal(err)
+			}
+			execute := func(args ...string) string {
+				t.Helper()
+				cmd := newRootCmd()
+				var out bytes.Buffer
+				cmd.SetOut(&out)
+				cmd.SetErr(&bytes.Buffer{})
+				cmd.SetArgs(args)
+				if err := cmd.Execute(); err != nil {
+					t.Fatalf("%v: %v", args, err)
+				}
+				return out.String()
+			}
+			check := func(wantURL, wantLanding, wantPattern, wantFallback, wantEngine, wantScheme string, wantPort, wantHTTP, wantHTTPS int, running, accepting bool) {
+				t.Helper()
+				link := execute("link", "app")
+				if link != wantURL+"\n" {
+					t.Fatalf("link = %q, want %q", link, wantURL+"\n")
+				}
+				copied := execute("copy", "app")
+				const prefix = "\x1b]52;c;"
+				if !strings.HasPrefix(copied, prefix) {
+					t.Fatalf("copy = %q, want OSC 52 only", copied)
+				}
+				encoded := strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(copied, prefix), "\a"), "\x1b\\")
+				text, err := base64.StdEncoding.DecodeString(encoded)
+				if err != nil || string(text) != wantURL {
+					t.Fatalf("decoded copy = %q, %v; want link URL %q", text, err, wantURL)
+				}
+				if got := execute("status", "app"); !strings.Contains(got, wantURL) {
+					t.Fatalf("human status lacks link URL: %s", got)
+				}
+				raw := execute("status", "app", "--json")
+				var status struct {
+					Proxy proxyInfo  `json:"proxy"`
+					Sites []siteInfo `json:"sites"`
+				}
+				if err := json.Unmarshal([]byte(raw), &status); err != nil {
+					t.Fatal(err)
+				}
+				p := status.Proxy
+				if p.Engine != wantEngine || p.Scheme != wantScheme || p.Port != wantPort || p.HTTPPort != wantHTTP || p.HTTPSPort != wantHTTPS || p.Running != running || p.Accepting != accepting || p.LandingURL != wantLanding || p.PrimaryURLPattern != wantPattern {
+					t.Fatalf("public endpoint disagrees with link/availability: %s", raw)
+				}
+				if len(status.Sites) != 1 || status.Sites[0].URL != wantURL || status.Sites[0].DirectURL != "http://127.0.0.1:1/" || status.Sites[0].Port != 1 || !reflect.DeepEqual(status.Sites[0].FallbackURLs, []string{wantFallback}) {
+					t.Fatalf("public/backend site URLs disagree: %s", raw)
+				}
+				for _, private := range []string{`"caddy":`, `"admin_address":`, `"identity":`, `"bind_host":`} {
+					if strings.Contains(raw, private) {
+						t.Fatalf("public JSON leaked private or redundant field %q: %s", private, raw)
+					}
+				}
+				var public struct {
+					Proxy map[string]json.RawMessage `json:"proxy"`
+				}
+				if err := json.Unmarshal([]byte(raw), &public); err != nil {
+					t.Fatal(err)
+				}
+				if _, exists := public.Proxy["url"]; exists {
+					t.Fatalf("redundant proxy.url alias: %s", raw)
+				}
+				for _, key := range []string{"engine", "scheme", "http_port", "https_port", "landing_url"} {
+					if _, ok := public.Proxy[key]; !ok {
+						t.Fatalf("missing always-present %s: %s", key, raw)
+					}
+				}
+			}
+			base := fmt.Sprintf("%s://", scheme)
+			suffix := fmt.Sprintf(":%d/", publicPort)
+			check(base+"auth.app.localhost"+suffix, base+"servd.localhost"+suffix, base+"<slug>.localhost"+suffix, base+"auth.app.example.test"+suffix, engine, scheme, publicPort, httpPort, publicHTTPS, true, true)
+			if engine == config.CaddyEngine {
+				_ = httpsListener.Close()
+				check(base+"auth.app.localhost"+suffix, base+"servd.localhost"+suffix, base+"<slug>.localhost"+suffix, base+"auth.app.example.test"+suffix, engine, scheme, publicPort, httpPort, publicHTTPS, true, false)
+			}
+			if err := state.Mutate(func(st *state.State) error {
+				delete(st.Entries, proxy.Slug)
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if engine == config.NativeEngine {
+				check("https://auth.app.next.test/", "https://servd.next.test/", "https://<slug>.next.test/", "https://auth.app.fallback.test/", "caddy", "https", 443, 18080, 443, false, false)
+			} else {
+				check("http://auth.app.next.test:18080/", "http://servd.next.test:18080/", "http://<slug>.next.test:18080/", "http://auth.app.fallback.test:18080/", "native", "http", 18080, 18080, 0, false, false)
 			}
 		})
 	}
