@@ -157,9 +157,31 @@ func (c *caddyController) validate(ctx context.Context, candidate []byte) error 
 	return nil
 }
 
+// Check ordinary conflicts before Caddy begins asynchronous certificate issuance.
+// A failed first bind can otherwise interrupt issuance with storage locks held.
+// Permission failures are left to Caddy: its executable may have low-port
+// capabilities that servd does not. This is only a preflight; Caddy must still
+// bind both actual listeners and prove readiness after the release/bind race.
+func checkCaddyPublicListeners(settings config.Settings) error {
+	for _, port := range [...]int{settings.Hostnames.HTTPPort, settings.Hostnames.HTTPSPort} {
+		listener, err := net.Listen("tcp", net.JoinHostPort(settings.BindHost, strconv.Itoa(port)))
+		if err != nil {
+			if isPermissionError(err) {
+				continue
+			}
+			return fmt.Errorf("Caddy public listener :%d unavailable: %w", port, err)
+		}
+		_ = listener.Close()
+	}
+	return nil
+}
+
 func startCaddyController(ctx context.Context, launch caddyLaunch, childStarted func(state.CaddyRuntime)) (*caddyController, error) {
 	registry, err := config.LoadRegistry()
 	if err != nil {
+		return nil, err
+	}
+	if err := checkCaddyPublicListeners(launch.Settings); err != nil {
 		return nil, err
 	}
 	reservation, err := reserveCaddyAdmin(launch.Settings, registry.Sites)
@@ -514,21 +536,27 @@ func RunCaddyWorker(path string, output io.Writer) error {
 	if err := encoder.Encode(caddyWorkerMessage{Ready: true}); err != nil {
 		return err
 	}
+	return controller.run(ctx)
+}
+
+// run keeps foreground and detached controllers on the same registry/watch and
+// child-exit path. Neither mode starts a native data-plane server.
+func (c *caddyController) run(ctx context.Context) error {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	// Catch mutations made while startup validation/certificates were pending.
-	controller.reloadRegistry(ctx)
+	c.reloadRegistry(ctx)
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-controller.done:
-			if controller.exitErr == nil {
+		case <-c.done:
+			if c.exitErr == nil {
 				return nil
 			}
-			return fmt.Errorf("owned Caddy exited: %w", controller.exitErr)
+			return fmt.Errorf("owned Caddy exited: %w", c.exitErr)
 		case <-ticker.C:
-			controller.reloadRegistry(ctx)
+			c.reloadRegistry(ctx)
 		}
 	}
 }

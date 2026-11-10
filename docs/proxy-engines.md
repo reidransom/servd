@@ -5,20 +5,11 @@ permalink: /proxy-engines/
 
 # Proxy engine engineering contract
 
-**Implementation status:** native HTTP remains dependency-free/default. Public
-`[proxy] engine = "caddy"` selection, presence-aware HTTPS/listener defaults, and
-the dedicated foreground/background Caddy controller are implemented. Startup
-validates complete JSON and verifies local-CA TLS for the initial exact inventory
-before publishing active state. Recorded controller/child identities govern
-status/down independently of desired edits. Shared URL helpers understand HTTPS.
-Live registry add/remove/rename and backend-port replacement now reconcile into
-complete validated Caddy reloads using the immutable launch snapshot. Rejected
-updates retain the last-applied routes/landing and log failure; corrected registry
-contents apply normally. CLI URL actions/output and extended public status JSON
-share the effective endpoint, including the landing URL and live-over-desired
-precedence. Dashboard proxy-row controls use the same lifecycle for both engines;
-footer/open/copy/QR retain the live endpoint until an explicit stop/start reloads
-desired settings. Caddy QR notices also explain manual client-local CA trust.
+Native HTTP remains dependency-free and is the default. Optional Caddy HTTPS uses
+a dedicated servd-owned instance that routes directly to app backends. Both
+engines share registration, lifecycle controls, effective public URLs, and the
+dashboard. Engine, listener, and hostname edits take effect only after an explicit
+proxy stop/start; live registry changes reconcile without restarting app backends.
 
 ## Scope and ownership
 
@@ -73,6 +64,12 @@ uses its two requested ports strictly, must use distinct HTTP/HTTPS ports, and
 fails on conflicts or insufficient permission. No alternative port, native engine,
 or HTTP-only success is substituted. Do not print startup success before ready.
 
+Before starting Caddy, servd probes for ordinary public-listener conflicts so a
+known occupied port cannot interrupt first-time certificate issuance. A probe
+permission error is left to Caddy, whose executable may have different low-port
+permissions. Probes do not reserve ownership: Caddy must still bind both actual
+listeners and prove readiness; a release/bind race remains a startup failure.
+
 Both public listeners honor the existing `bind_host` and exposure semantics; do
 not hard-code loopback or add a restrictive public bind in generated product
 configuration. Backend upstreams retain the existing
@@ -92,7 +89,7 @@ listener edit conflicts with its running backend port.
 
 ## Active runtime and public interfaces
 
-Extend the internal `__proxy` state entry with an optional `proxy` object. Existing
+The internal `__proxy` state entry has an optional `proxy` object. Existing
 `pid`, `pgid`, `identity`, `started_at`, `log`, and process-identity safeguards remain
 those of the **servd control worker**. The internal object has these JSON keys:
 
@@ -262,6 +259,9 @@ HTTPS. Proxy stop leaves every app backend alone.
 
 Generate Caddy native JSON using the existing `Settings.RouteHostnames` inventory:
 exact primary and effective fallback names, including nested worktree prefixes.
+Request host matching is case-insensitive and accepts a single trailing DNS root
+dot as the same exact identity. SNI/Host isolation uses that equivalence too;
+certificate subjects stay canonical. This adds no subdomains or wildcard aliases.
 Retain validation, owner collision checks, fallback declaration order, and
 deduplication. No wildcards, wildcard certificates, inferred fallback names, or
 on-demand certificate issuance. Disable automatic HTTPS augmentation on both HTTP
@@ -306,7 +306,7 @@ behavior is unchanged. The final HTTPS catch-all returns 404; an unknown SNI may
 fail TLS before receiving HTTP, and need not receive a certificate. TLS Host
 mismatches must never become an alias for a registered app.
 
-### Implemented generator boundary
+### Generator boundary
 
 `proxy.GenerateCaddyConfig(settings, sites, CaddyConfigOptions)` produces the
 complete native JSON document without starting listeners or requiring the Caddy
@@ -352,13 +352,22 @@ band, and use the platform's own explicit procedure, for example:
   "$HOME/Library/Keychains/login.keychain-db" /path/to/root.crt`; alternatively
   import into Keychain Access and explicitly enable trust for SSL.
 - Windows user store: `certutil -user -addstore Root C:\path\to\root.crt`.
-- Firefox or other applications with separate stores: import the public root as
-  an authority allowed to identify websites. Do not assume OS trust covers every
-  browser/client. Mobile clients require their own certificate installation and,
-  where applicable, explicit full-trust enablement.
+- Firefox: open Settings → Privacy & Security → Certificates → View Certificates
+  → Authorities → Import, select `root.crt`, and enable trust for identifying
+  websites. Other browsers may use the OS store or a separately managed store;
+  check that browser's certificate settings rather than assuming OS trust applies.
+- iOS/iPadOS: transfer only `root.crt` securely, install the downloaded certificate
+  profile in Settings → General → VPN & Device Management, then enable full trust
+  under Settings → General → About → Certificate Trust Settings.
+- Android: install `root.crt` as a CA certificate through Settings → Security
+  (or Security & privacy) → Encryption & credentials → Install a certificate →
+  CA certificate. Menu names vary. Apps may reject user-installed CAs even when
+  the browser accepts them; configure each application's trust policy explicitly.
 
-These are user-run examples, not an installer or a new servd command. They were
-not executed by the prototype. TLS trust does not provide DNS or network access:
+These are optional user-run steps, not an installer or a new servd command.
+Neither servd startup nor the functional runner performs them. Test a browser or
+client separately after importing; verified client-root TLS is not proof of
+browser/system trust. TLS trust does not provide DNS or network access:
 localhost points to the client device; LAN/mobile use still requires suitable
 names, resolution, listener exposure, and independent client trust.
 
@@ -379,138 +388,50 @@ Do not apply desired engine/listener/hostname edits through a registry reload.
 Foreground `servd proxy` obeys the same engine selection and ownership checks;
 stop it before starting another owned instance.
 
-## Verification boundaries and observed prototype
+## Verification
 
-Ordinary `go test ./...` must never resolve/run Caddy. Configuration/state/native
-unit tests cover defaults, validation, legacy-state interpretation, active versus
-desired precedence, allocation, failed-state transitions, and URL semantics.
-Generator tests assert invalid inventory/collision/endpoint rejection, not JSON
-snapshots or source spelling. Lifecycle/reconciliation tests assert retained
-serving behavior and process targeting, not mock invocation counts.
+The ordinary `go test ./...` suite has no external Caddy prerequisite.
+Configuration/state/native tests cover defaults, validation, legacy-state
+interpretation, live-versus-desired endpoints, allocation, failures, and URLs.
+Generator tests cover invalid inventories, collisions, and endpoints rather than
+pinning generated JSON snapshots.
 
-The separate explicit functional entry point will be
-`go run ./scripts/verify-caddy --caddy /absolute/path/to/caddy` (PATH lookup when the
-argument is omitted). It must fail if Caddy is absent; no build tags, environment
-opt-in, skipped success, or product sandbox mode. Task08 owns this permanent
-runner and consolidated acceptance. Task07 observed the built dashboard in a real
-PTY for both engines: explicit row-controlled native → Caddy → native switches,
-unchanged managed backend PID/content, live URLs across desired edits, decoded
-OSC 52 and rendered QR payloads matching CLI URLs, and captured opener requests.
-Missing Caddy, occupied HTTPS, and rejected registry updates were visible on the
-dashboard without a downgrade or false running state. Browser-open requests were
-captured; no browser, system services/trust/DNS/hosts changes were involved.
+Run the separate real-Caddy functional runner from the repository root:
 
-A removed local-only prototype on 2026-11-10 used installed Caddy **v2.11.4** at
-`/home/reid/.local/share/mise/installs/caddy/2.11.4/caddy`, private temporary storage,
-an independent echo backend, high HTTP/HTTPS/admin ports, and explicit loopback
-dialing with correct TLS ServerName. It observed:
+```sh
+go run ./scripts/verify-caddy --caddy /absolute/path/to/caddy
+```
 
-- `caddy validate --config <candidate.json>` exit 0; `caddy run --config ...`
-  started only the dedicated process. Its log explicitly said root trust-store
-  installation was disabled.
-- Python's verifying SSL context, loaded only with this root, completed HTTPS for
-  `demo.localhost`, `auth.demo.localhost`, a publicly shaped fallback
-  `demo.dev.example.invalid`, and `servd.localhost`. Each peer certificate had the
-  exact DNS SAN and issuer `Caddy Local Authority - ECC Intermediate`.
-- The app observed its backend address as Host, the original public authority as
-  X-Forwarded-Host, and `https` despite spoofed forwarded headers. Caddy directly
-  served generated HTML for the landing name; no native servd process was run.
-- HTTP returned 308 with the explicit HTTPS port and intact path/query. Unknown
-  HTTP Host over a known verified TLS connection returned 404; unknown SNI failed
-  the TLS handshake.
-- Admin access without Origin or with a foreign Origin returned 403. The matching
-  Origin permitted `/config/`, `/load`, and `/stop`. A validated complete reload
-  added `preserve.localhost`; verified HTTPS then reached the backend preserving
-  its public Host. An unknown-handler `/load` returned 400 and both previous
-  routes continued returning 200.
-- Owned `/stop` returned 200 and Caddy exited 0 while the backend still returned
-  200. The backend was then shut down, all four listeners closed, and the entire
-  temporary directory/configuration/CA/log was removed.
+Omit `--caddy` to resolve Caddy through PATH. A missing executable is a nonzero
+prerequisite failure, not a skipped success. The explicit path is useful with
+version-manager shims whose resolution depends on the working directory.
 
-Limitations of that earlier prototype: it proved the Caddy JSON/admin/internal-
-issuer/client-local-trust mechanism on Linux, not the then-unimplemented servd
-lifecycle, standard privileged ports, browser/OS trust, or macOS/Windows execution.
-The prototype required an explicit matching admin Origin and deduplicated TLS
-subjects; an initial candidate with duplicate subjects correctly failed validation
-before the corrected candidate succeeded. No system/browser trust installation,
-public CA, DNS lookup for route names, or existing Caddy service was used.
+The runner exercises the built CLI and real proxy processes:
+native HTTP without Caddy on its subprocess PATH; exact primary, fallback, and
+worktree HTTPS routes; internal-CA certificate verification; backend Host and
+forwarded headers; WebSocket exchange; known-name redirects and generated landing
+content; unmatched-host rejection; registry/backend-port reconciliation and
+rejected-update retention; foreground/background registry observation and owned
+process identities; live-over-desired URLs; explicit engine switching; and
+missing-executable/occupied-port failures, including immediate conflict recovery.
+Actual dashboard rendering, keyboard controls, clipboard, and QR behavior require
+a separate real-terminal exercise; the runner is not a browser or TUI test.
 
-### Production generator verification
+The safety boundary is local: temporary HOME/XDG configuration and persistent-data
+roots, unused unprivileged public ports, private loopback administration,
+controlled local HTTP/WebSocket backends, and explicit hostname dialing with only
+the temporary instance's CA in the test client's root pool. Automatic trust
+installation remains disabled. It must clean up its owned processes, listeners,
+and temporary artifacts on success or failure, leave unrelated backends/services
+alone, and never change system/browser trust, hosts files, DNS, executable
+capabilities, or existing Caddy services.
 
-On 2026-11-10 a removed throwaway Go driver called `GenerateCaddyConfig` and ran
-the same Caddy v2.11.4 executable against its output (`validate`: exit 0, `Valid
-configuration`). With only Caddy and two distinguishable local HTTP backends:
-
-- Client-specific root trust and explicit loopback dialing verified all seven
-  exact certificates: primary `demo.localhost`, nested `auth.demo.localhost`,
-  each site's `dev.example.invalid` and `127.0.0.1.nip.io` fallbacks, and
-  `servd.localhost`. Every leaf had only its requested exact DNS SAN and the
-  Caddy local intermediate issuer.
-- Both backend Host policies, original-authority XFH, literal HTTPS XFP, and
-  peer-derived XFF survived spoofed inbound forwarded headers. Both backends
-  completed real WebSocket upgrades and two bidirectional message exchanges.
-- Every known HTTP name returned 308 preserving escaped path/query and the
-  custom HTTPS port. Unknown HTTP/HTTPS Hosts and cross-site SNI/Host fronting
-  returned 404 without reaching a backend; unknown SNI failed TLS.
-- Caddy directly served the shared landing HTML and valid embedded PNG QR images
-  matching the expected HTTPS payloads. Landing-name collisions failed
-  generation; a complete empty-registry reload served the existing empty text.
-- The log confirmed automatic trust installation was disabled. Owned shutdown
-  exited 0 and closed both public listeners and admin; both backends remained
-  reachable before their independent teardown. Temporary CA/config/logs were
-  removed. No native proxy, DNS/hosts/trust edits, or existing-service changes
-  were involved.
-
-Focused rejection tests, `go test ./...`, and the explicit native CLI lifecycle
-smoke passed for the generator task. The lifecycle task adds production servd
-Caddy execution separately. Neither proves privileged ports, live mDNS, or
-macOS/Windows execution. The ordinary suite has no Caddy executable prerequisite.
-
-### Production lifecycle verification
-
-On 2026-11-10, `go test ./...` passed with no Caddy prerequisite; the focused
-configuration/runtime/controller tests cover engine defaults and persistence,
-contradictory settings, recorded-child identity, dead-child liveness, strict
-missing-executable startup, both-listener acceptance, and refusing to stop an
-unproven admin service after a startup bind race. Windows amd64 cross-compilation
-passed with `GOOS=windows GOARCH=amd64 go build ./cmd/servd`; Windows execution
-was not exercised.
-
-A built Linux CLI used Caddy v2.11.4 from its separately installed PATH directory,
-temporary XDG state, high HTTP/HTTPS ports, private administration, and only that
-instance's CA in a verifying client:
-
-- Background and foreground starts served verified TLS for `demo.localhost`,
-  `demo.dev.example.invalid`, and `servd.localhost`. Backend observations proved
-  direct backend Host rewriting, original-authority XFH, and HTTPS XFP despite a
-  spoofed HTTP forwarding header. No native data-plane listener was started.
-- Status named the recorded Caddy engine/HTTPS port. Editing desired settings to
-  native did not change the live endpoint; running `up` explained down/up.
-  Down/up switched to native HTTP without changing the managed backend PID
-  **214009** or its response content. Native also started with no Caddy on PATH.
-- An independent local HTTP service survived proxy shutdown and engine switches.
-  Missing Caddy and an occupied requested HTTPS port returned nonzero, left no
-  proxy state or owned listeners, and did not displace the occupied service.
-  Killing the owned Caddy child made the controller exit and status say stopped.
-- Concurrent `proxy up` invocations produced one owned worker/child: one reported
-  startup and the other the already-running endpoint. A competing foreground
-  start failed without announcing success. Owned down stopped foreground and
-  background instances; the foreground command exited zero after graceful stop.
-- Admin requests without Origin returned 403. Runtime/config/log files were
-  0600 and state/Caddy/data directories 0700. Caddy logged that root certificate
-  trust-store installation was disabled. The CA survived ordinary down/up and
-  engine switches.
-- A removed explicit real-Caddy test exercised the production full-JSON
-  validation/start/apply path. Adding `auth.next.localhost` completed CA-verified
-  TLS; landing collisions and rejected unknown-module JSON left the previously
-  applied routes serving. This does not claim the task05 registry observer exists.
-
-All verification processes, temporary configurations, CA storage, probe source,
-and built artifacts were removed; all test-owned listeners closed. No existing
-Caddy service, DNS/hosts file, system/browser trust, or executable privilege was
-changed. Live Caddy registry reconciliation/backend allocation, extended public
-JSON, complete TUI integration, privileged ports, live mDNS, and macOS/Windows
-runtime verification remain outside this task's evidence.
+The runner currently requires a POSIX shell for managed fixtures and captured
+browser-open calls. Linux execution establishes client-root TLS and local
+process/routing behavior only, not browser/system/mobile trust, privileged-port
+permissions, live mDNS publication, or macOS/Windows runtime behavior. Those
+platforms and clients require their own verification; cross-compilation is not
+runtime evidence.
 
 Caddy references: [administration API](https://caddyserver.com/docs/api),
 [local HTTPS and disabling trust installation](https://caddyserver.com/docs/automatic-https#local-https),

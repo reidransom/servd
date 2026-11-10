@@ -140,11 +140,19 @@ func GenerateCaddyConfig(settings config.Settings, sites []config.Site, options 
 type caddyObject map[string]any
 
 func caddyHostRoute(hosts []string, handler caddyObject, requireTLSHost bool) caddyObject {
-	match := caddyObject{"host": hosts}
+	// A DNS root dot is another spelling of the same exact identity, not a
+	// subdomain alias. Caddy's host matcher does not strip it as native does.
+	matches := make([]string, 0, 2*len(hosts))
+	for _, host := range hosts {
+		matches = append(matches, host, host+".")
+	}
+	match := caddyObject{"host": matches}
 	if requireTLSHost {
 		// Reject domain fronting without turning unknown HTTPS Hosts into a
 		// different response than the explicit 404 catch-all.
-		match["expression"] = "{http.request.tls.server_name}.lowerAscii() == {http.request.host}.lowerAscii()"
+		sni := "{http.request.tls.server_name}.lowerAscii()"
+		host := "{http.request.host}.lowerAscii()"
+		match["expression"] = fmt.Sprintf("(%s == %s || %s + '.' == %s || %s == %s + '.')", sni, host, sni, host, sni, host)
 	}
 	return caddyObject{
 		"match":  []caddyObject{match},

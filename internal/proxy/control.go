@@ -363,15 +363,7 @@ func ServeForeground(settings config.Settings, ready func(config.Settings)) erro
 	defer clearProxyWorker(process)
 	if controller != nil {
 		defer controller.shutdown()
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-controller.done:
-			if controller.exitErr == nil {
-				return nil
-			}
-			return fmt.Errorf("owned Caddy exited: %w", controller.exitErr)
-		}
+		return controller.run(ctx)
 	}
 	return <-nativeDone
 }

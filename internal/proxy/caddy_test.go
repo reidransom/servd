@@ -3,6 +3,7 @@ package proxy
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -326,5 +327,42 @@ func TestCaddyPublisherOwnershipWithoutNativeServing(t *testing.T) {
 	controller.mdns.stopMDNS()
 	if got := publisher.Published(); len(got) != 0 {
 		t.Fatalf("controller shutdown left publishers: %v", got)
+	}
+}
+
+func TestCaddyPublicListenerConflictReleasesProbes(t *testing.T) {
+	for _, occupiedHTTPS := range []bool{false, true} {
+		t.Run(fmt.Sprint("https=", occupiedHTTPS), func(t *testing.T) {
+			occupied, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer occupied.Close()
+			free, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			address := free.Addr().String()
+			freePort := free.Addr().(*net.TCPAddr).Port
+			free.Close()
+			settings := caddySettings()
+			settings.Hostnames.HTTPPort = occupied.Addr().(*net.TCPAddr).Port
+			settings.Hostnames.HTTPSPort = freePort
+			if occupiedHTTPS {
+				settings.Hostnames.HTTPPort, settings.Hostnames.HTTPSPort = settings.Hostnames.HTTPSPort, settings.Hostnames.HTTPPort
+			}
+			if err := checkCaddyPublicListeners(settings); err == nil {
+				t.Fatal("occupied public listener accepted")
+			}
+			probe, err := net.Listen("tcp", address)
+			if err != nil {
+				t.Fatalf("failed preflight leaked another listener: %v", err)
+			}
+			probe.Close()
+			occupied.Close()
+			if err := checkCaddyPublicListeners(settings); err != nil {
+				t.Fatalf("retry after releasing conflict: %v", err)
+			}
+		})
 	}
 }
