@@ -73,12 +73,16 @@ type actionDoneMsg struct {
 // proxyStartExec gives an interactive proxy start exclusive ownership of the
 // terminal. StartBackground and sudo use the process's terminal streams
 // directly, so the ExecCommand stream setters intentionally have no work.
-type proxyStartExec struct {
-	settings config.Settings
-}
+type proxyStartExec struct{}
 
-func (c *proxyStartExec) Run() error {
-	_, err := proxy.StartBackground(c.settings)
+func (*proxyStartExec) Run() error {
+	// Display settings may describe a worker that was just stopped. Re-read
+	// desired settings at execution time, never start from that live overlay.
+	settings, _, _, err := app.Load()
+	if err != nil {
+		return err
+	}
+	_, err = proxy.StartBackground(settings)
 	return err
 }
 
@@ -500,7 +504,7 @@ func (m *model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "s":
 		if m.selectedSlug() == proxy.Slug && !m.busy {
-			running, settings := m.proxyRunning, m.settings
+			running := m.proxyRunning
 			if running {
 				return m.action("stopping proxy…", func() actionDoneMsg {
 					return actionDoneMsg{verb: "proxy stopped", err: proxy.StopBackground()}
@@ -508,7 +512,7 @@ func (m *model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			m.busy = true
 			m.status = "starting proxy…"
-			return m, tea.Exec(&proxyStartExec{settings: settings}, proxyStartDone)
+			return m, tea.Exec(&proxyStartExec{}, proxyStartDone)
 		}
 		if s := m.selectedSite(); s != nil && !m.busy {
 			site, settings := *s, m.settings

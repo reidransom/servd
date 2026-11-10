@@ -214,3 +214,22 @@ func TestInfoSerializesFallbacksAtLiveRuntimePort(t *testing.T) {
 		}
 	}
 }
+
+func TestStoppedProxyIsNotAcceptingUnownedListener(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	settings := config.DefaultSettings()
+	settings.Hostnames.HTTPPort = listener.Addr().(*net.TCPAddr).Port
+	for _, st := range []*state.State{
+		{Entries: map[string]state.Entry{}},
+		{Entries: map[string]state.Entry{"__proxy": {Slug: "__proxy", Port: settings.Hostnames.HTTPPort}}},
+	} {
+		info := newProxyInfo(settings, st)
+		if info.Running || info.Accepting {
+			t.Fatalf("unowned TCP listener was advertised as live proxy: %+v", info)
+		}
+	}
+}

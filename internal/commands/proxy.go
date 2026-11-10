@@ -119,7 +119,7 @@ func newProxyStatusCmd(enableMDNS *bool) *cobra.Command {
 			default:
 				fmt.Println("stopped")
 			}
-			if settings.Hostnames.EnableMDNS {
+			if effective.Hostnames.EnableMDNS {
 				if supported, hint := mdns.Supported(); supported {
 					published := 0
 					if entry, exists := st.Get(proxy.Slug); exists {

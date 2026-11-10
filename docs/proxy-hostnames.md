@@ -9,7 +9,11 @@ The proxy accepts exact configured hostnames and sends every matching request to
 
 With no `config.toml`, the first background start tries port 80. In an interactive terminal it offers listener-only elevation; accepting runs the listener through `sudo` while the proxy remains the invoking user. Refusing falls back to 8080. Noninteractive starts attempt passwordless elevation and fall back immediately; a port-80 conflict also selects 8080. That fallback is runtime-only and is never saved.
 
-An explicit `[hostnames] http_port` is strict. A privileged or occupied configured port fails instead of falling back. Once running, `servd add` output, `status`, generated URLs, the dashboard, browser opening, and route reloads use the recorded active runtime port.
+An explicit `[hostnames] http_port` is strict. A privileged or occupied configured port fails instead of falling back. With a configuration file but no explicit port, the default is strict 8080.
+
+The native HTTP proxy needs no Caddy executable; `hostnames.https = true` is still unsupported. A running background proxy records its actual port, bind address, primary/fallback suffixes, and mDNS settings. `servd add` output, `status`, generated URLs, dashboard actions, the landing page, and registry route reloads use that launched snapshot, not unapplied edits to `config.toml`. New registrations still reload normally into the launched hostname family.
+
+To apply listener or hostname changes, edit configuration, then run `servd proxy down` and `servd proxy up` (or stop/start the dashboard proxy row). Stop always targets the recorded worker and leaves app backends running. When stopped, generated URLs describe the desired next-start endpoint, not an available service; without a configuration file they describe preferred port 80 until startup records 80 or 8080. Workers launched by an older version retain their recorded port, but use current bind/hostname settings for display because their state has no historical snapshot.
 
 ## Configure exact names
 

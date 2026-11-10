@@ -28,6 +28,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -55,6 +56,7 @@ type Server struct {
 
 // New builds a proxy server and loads the initial routing table.
 func New(settings config.Settings) *Server {
+	settings.Hostnames.TLDsFallback = slices.Clone(settings.Hostnames.TLDsFallback)
 	s := &Server{settings: settings, routes: map[string]*httputil.ReverseProxy{}}
 	s.reload()
 	return s
@@ -62,6 +64,9 @@ func New(settings config.Settings) *Server {
 
 // ListenAndServe starts the proxy on the active HTTP listener port.
 func (s *Server) ListenAndServe() error {
+	if err := s.settings.Validate(); err != nil {
+		return err
+	}
 	addr := net.JoinHostPort(s.settings.BindHost, strconv.Itoa(s.settings.Hostnames.HTTPPort))
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -76,6 +81,9 @@ func (s *Server) Serve(listener net.Listener) error {
 }
 
 func (s *Server) serve(listener net.Listener, ready func()) error {
+	if err := s.settings.Validate(); err != nil {
+		return err
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), interruptSignals()...)
 	defer stop()
 

@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/reidransom/servd/internal/config"
 )
 
 func TestEntryAlive(t *testing.T) {
@@ -136,5 +138,86 @@ func TestDeleteRemovesFailedEntry(t *testing.T) {
 	}
 	if _, ok := s.Get("failed"); ok {
 		t.Fatal("failed entry was not deleted")
+	}
+}
+
+func TestNativeProxySnapshotPersistsWithoutMutatingLegacyEntries(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	settings := config.DefaultSettings()
+	settings.Hostnames.HTTPPort = 48080
+	settings.Hostnames.TLDsFallback = []string{"fallback.test"}
+	snapshot := NativeProxyRuntime(settings)
+	if err := Mutate(func(st *State) error {
+		st.Entries["__proxy"] = Entry{Slug: "__proxy", PID: 123, Identity: 456, Port: 48080, Proxy: snapshot}
+		st.Entries["app"] = Entry{Slug: "app", PID: 789, Port: 4001}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	settings.Hostnames.TLDsFallback[0] = "next.test"
+	st, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, ok := st.Get("__proxy")
+	if !ok || entry.Proxy == nil || entry.PID != 123 || entry.Identity != 456 {
+		t.Fatalf("proxy runtime identity was not retained: %+v", entry)
+	}
+	effective := entry.Proxy.Apply(config.DefaultSettings())
+	if got := effective.FallbackURLs(config.Site{Slug: "demo"}); len(got) != 1 || got[0] != "http://demo.fallback.test:48080/" {
+		t.Fatalf("persisted launched routes = %v", got)
+	}
+	if app, _ := st.Get("app"); app.Proxy != nil || app.PID != 789 || app.Port != 4001 {
+		t.Fatalf("app record changed while adding proxy metadata: %+v", app)
+	}
+}
+
+func TestLoadRejectsMalformedProxySnapshot(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		change func(*ProxyRuntime)
+	}{
+		{"empty engine", func(p *ProxyRuntime) { p.Engine = "" }},
+		{"unknown engine", func(p *ProxyRuntime) { p.Engine = "other" }},
+		{"unsupported Caddy engine", func(p *ProxyRuntime) { p.Engine = "caddy" }},
+		{"HTTPS native", func(p *ProxyRuntime) { p.Scheme = "https" }},
+		{"wrong primary port", func(p *ProxyRuntime) { p.HTTPPort++ }},
+		{"invalid port", func(p *ProxyRuntime) { p.HTTPPort = 0 }},
+		{"native HTTPS listener", func(p *ProxyRuntime) { p.HTTPSPort = 443 }},
+		{"native child", func(p *ProxyRuntime) { p.Caddy = &CaddyRuntime{PID: 123} }},
+		{"invalid hostname", func(p *ProxyRuntime) { p.TLD = "" }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("XDG_STATE_HOME", t.TempDir())
+			snapshot := NativeProxyRuntime(config.DefaultSettings())
+			tt.change(snapshot)
+			if err := Mutate(func(st *State) error {
+				st.Entries["__proxy"] = Entry{Slug: "__proxy", Port: 8080, Proxy: snapshot}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Load(); err == nil {
+				t.Fatal("malformed populated snapshot was interpreted as native HTTP")
+			}
+		})
+	}
+}
+
+func TestLoadLegacyProxyHasNoSnapshot(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	if err := Mutate(func(st *State) error {
+		st.Entries["__proxy"] = Entry{Slug: "__proxy", PID: 123, PGID: 123, Port: 8080}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, ok := st.Get("__proxy")
+	if !ok || entry.Proxy != nil || entry.PID != 123 || entry.PGID != 123 || entry.Port != 8080 {
+		t.Fatalf("legacy runtime was migrated or discarded: %+v", entry)
 	}
 }

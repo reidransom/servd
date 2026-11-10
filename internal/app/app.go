@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/reidransom/servd/internal/config"
+	"github.com/reidransom/servd/internal/proxy"
 	"github.com/reidransom/servd/internal/state"
 )
 
@@ -31,14 +32,15 @@ func Load() (config.Settings, *config.Registry, *state.State, error) {
 	if err != nil {
 		return settings, nil, nil, fmt.Errorf("loading registry: %w", err)
 	}
-	for _, site := range reg.Sites {
-		if _, err := settings.RouteHostnames(site); err != nil {
-			return settings, reg, nil, fmt.Errorf("validating hostnames for site %q: %w", site.Slug, err)
-		}
-	}
 	st, err := state.Load()
 	if err != nil {
 		return settings, reg, nil, fmt.Errorf("loading state: %w", err)
+	}
+	effective := proxy.EffectiveSettings(settings, st)
+	for _, site := range reg.Sites {
+		if _, err := effective.RouteHostnames(site); err != nil {
+			return settings, reg, st, fmt.Errorf("validating hostnames for site %q: %w", site.Slug, err)
+		}
 	}
 	return settings, reg, st, nil
 }

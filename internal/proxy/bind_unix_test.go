@@ -42,7 +42,10 @@ func TestConfirmPortlessMode(t *testing.T) {
 
 func TestSudoBindArgsPreserveCallerGroups(t *testing.T) {
 	const worker = "/tmp/servd"
-	args := sudoBindArgs(worker, config.Settings{}, []int{992, 998})
+	args, err := sudoBindArgs(worker, config.DefaultSettings(), []int{992, 998})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for index, arg := range args {
 		if arg != worker {
 			continue

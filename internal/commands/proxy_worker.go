@@ -14,20 +14,15 @@ import (
 )
 
 func newProxyWorkerCmd() *cobra.Command {
-	var port int
-	var enableMDNS bool
+	var snapshot string
 	command := &cobra.Command{
 		Use:    "__proxy-worker",
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			settings, err := config.LoadSettings()
+			settings, err := proxy.DecodeWorkerSettings(snapshot)
 			if err != nil {
 				return err
-			}
-			settings.Hostnames.HTTPPort = port
-			if enableMDNS {
-				settings.EnableMDNS()
 			}
 			logFile, err := openProxyWorkerLog()
 			if err != nil {
@@ -45,9 +40,8 @@ func newProxyWorkerCmd() *cobra.Command {
 			return proxy.RunInheritedWorker(settings, listenerFile, readyFile)
 		},
 	}
-	command.Flags().IntVar(&port, "port", 0, "listener port")
-	command.Flags().BoolVar(&enableMDNS, "enable-mdns", false, "enable mDNS publishing")
-	_ = command.MarkFlagRequired("port")
+	command.Flags().StringVar(&snapshot, "settings", "", "immutable native launch settings")
+	_ = command.MarkFlagRequired("settings")
 	return command
 }
 

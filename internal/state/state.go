@@ -14,6 +14,7 @@ package state
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -24,17 +25,18 @@ import (
 
 // Entry is the runtime record for one supervised attempt.
 type Entry struct {
-	Slug          string    `json:"slug"`
-	PID           int       `json:"pid"`
-	PGID          int       `json:"pgid"`
-	Identity      uint64    `json:"identity,omitempty"`
-	Port          int       `json:"port"`
-	Cmd           string    `json:"cmd"`
-	Log           string    `json:"log"`
-	StartedAt     time.Time `json:"started_at"`
-	Failure       string    `json:"failure,omitempty"`
-	FailedAt      time.Time `json:"failed_at,omitempty"`
-	PublishedMDNS []string  `json:"published_mdns,omitempty"`
+	Slug          string        `json:"slug"`
+	PID           int           `json:"pid"`
+	PGID          int           `json:"pgid"`
+	Identity      uint64        `json:"identity,omitempty"`
+	Port          int           `json:"port"`
+	Cmd           string        `json:"cmd"`
+	Log           string        `json:"log"`
+	StartedAt     time.Time     `json:"started_at"`
+	Failure       string        `json:"failure,omitempty"`
+	FailedAt      time.Time     `json:"failed_at,omitempty"`
+	PublishedMDNS []string      `json:"published_mdns,omitempty"`
+	Proxy         *ProxyRuntime `json:"proxy,omitempty"`
 }
 
 // State is the whole state.json document.
@@ -59,6 +61,16 @@ func Load() (*State, error) {
 	}
 	if s.Entries == nil {
 		s.Entries = map[string]Entry{}
+	}
+	for slug, entry := range s.Entries {
+		if entry.Proxy != nil {
+			if slug != "__proxy" {
+				return s, fmt.Errorf("proxy runtime snapshot on non-proxy entry %q", slug)
+			}
+			if err := entry.Proxy.Validate(entry.Port); err != nil {
+				return s, fmt.Errorf("invalid proxy runtime: %w", err)
+			}
+		}
 	}
 
 	return s, nil

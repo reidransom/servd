@@ -527,3 +527,43 @@ func TestLandingRendersSiteLink(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeRegistryReloadRetainsLaunchedFallbacks(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "launched fallback route")
+	}))
+	defer backend.Close()
+	backendURL, err := url.Parse(backend.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(backendURL.Port())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := proxySettings()
+	settings.Hostnames.TLDsFallback = []string{"fallback.test"}
+	registry := &config.Registry{Sites: []config.Site{{Slug: "original", Port: port}}}
+	if err := registry.Save(); err != nil {
+		t.Fatal(err)
+	}
+	server := New(settings)
+	settings.Hostnames.TLDsFallback[0] = "next.test"
+	registry.Sites = append(registry.Sites, config.Site{Slug: "added", Port: port})
+	if err := registry.Save(); err != nil {
+		t.Fatal(err)
+	}
+	server.reload()
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "http://added.fallback.test/", nil)
+	server.ServeHTTP(recorder, request)
+	if got := recorder.Body.String(); got != "launched fallback route" {
+		t.Fatalf("new registry entry lost launched fallback: %q", got)
+	}
+	recorder = httptest.NewRecorder()
+	server.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "http://added.next.test/", nil))
+	if got := recorder.Body.String(); got == "launched fallback route" {
+		t.Fatal("unapplied fallback settings became a live route")
+	}
+}

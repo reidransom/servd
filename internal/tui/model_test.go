@@ -575,6 +575,11 @@ func TestProxyStartReportsBindFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
+	// The displayed endpoint can outlive its worker until the next refresh.
+	// Starting must still reload the desired occupied listener, not this stale
+	// effective display snapshot.
+	m.settings.Hostnames.HTTPPort = 1
+	m.settings.Hostnames.TLD = "old.test"
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("s")})
 	if cmd == nil {
 		t.Fatal("s did not attempt to start the selected proxy")
@@ -582,7 +587,7 @@ func TestProxyStartReportsBindFailure(t *testing.T) {
 	if _, duplicate := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("s")}); duplicate != nil {
 		t.Fatal("s scheduled a second action while busy")
 	}
-	startErr := (&proxyStartExec{settings: m.settings}).Run()
+	startErr := (&proxyStartExec{}).Run()
 	_, refresh := m.Update(proxyStartDone(startErr))
 	if refresh == nil {
 		t.Fatal("failed start did not refresh status")

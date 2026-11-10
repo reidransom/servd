@@ -24,14 +24,14 @@ type workerProcess struct {
 	Identity uint64
 }
 
-// BindRequest is the complete, resolved handoff contract for the root helper.
-// It contains no settings or registry data; the helper only binds and starts
-// the regular-user worker.
+// BindRequest is the resolved handoff contract for the root helper. Settings is
+// opaque launch data passed to the regular-user worker; the helper never loads
+// settings or registry files or runs routing logic.
 type BindRequest struct {
 	BindHost   string
 	Worker     string
 	Port       int
-	EnableMDNS bool
+	Settings   string
 	UID        uint32
 	GID        uint32
 	Groups     []uint32
@@ -57,8 +57,7 @@ func RunPrivilegedBind(request BindRequest) (int, error) {
 
 	process, err := spawnWorker(workerStartRequest{
 		Worker:     request.Worker,
-		Port:       request.Port,
-		EnableMDNS: request.EnableMDNS,
+		Settings:   request.Settings,
 		Listener:   listenerFile,
 		Home:       request.Home,
 		ConfigHome: request.ConfigHome,
@@ -89,19 +88,28 @@ func startElevatedWorker(settings config.Settings) (workerProcess, error) {
 			return workerProcess{}, errors.New("port-less mode declined")
 		}
 	}
-	pid, err := runSudoBind(sudoBindArgs(worker, settings, groups))
+	args, err := sudoBindArgs(worker, settings, groups)
+	if err != nil {
+		return workerProcess{}, err
+	}
+	pid, err := runSudoBind(args)
 	if err != nil {
 		return workerProcess{}, err
 	}
 	return workerProcessForPID(pid)
 }
 
-func sudoBindArgs(worker string, settings config.Settings, groups []int) []string {
+func sudoBindArgs(worker string, settings config.Settings, groups []int) ([]string, error) {
+	snapshot, err := encodeWorkerSettings(settings)
+	if err != nil {
+		return nil, err
+	}
 	args := []string{
 		"-P",
 		worker, "__proxy-bind",
 		"--worker", worker,
 		"--port", strconv.Itoa(settings.Hostnames.HTTPPort),
+		"--settings", snapshot,
 		"--uid", strconv.Itoa(os.Getuid()),
 		"--gid", strconv.Itoa(os.Getgid()),
 		"--groups", groupList(groups),
@@ -110,13 +118,10 @@ func sudoBindArgs(worker string, settings config.Settings, groups []int) []strin
 		"--config-home", os.Getenv("XDG_CONFIG_HOME"),
 		"--state-home", os.Getenv("XDG_STATE_HOME"),
 	}
-	if settings.Hostnames.EnableMDNS {
-		args = append(args, "--enable-mdns")
-	}
 	if !interactiveTerminal() {
 		args = append([]string{"-n"}, args...)
 	}
-	return args
+	return args, nil
 }
 
 func runSudoBind(args []string) (int, error) {

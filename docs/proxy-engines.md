@@ -6,12 +6,14 @@ permalink: /proxy-engines/
 # Proxy engine engineering contract
 
 **Design status:** this is the approved implementation contract, not a claim that
-Caddy support is already shipped. At contract finalization, servd implements only
-the native HTTP engine and rejects `hostnames.https = true`. A standalone local
-Caddy prototype proved the control/data-plane choices below; it did not implement
-servd integration. Subsequent changes must distinguish their implemented behavior
-from this design. Existing user documentation remains authoritative for released
-commands until those changes land.
+Caddy support is already shipped. servd currently implements only native HTTP
+and rejects `hostnames.https = true`. Native lifecycle isolation and the optional
+active endpoint/hostname snapshot described below are implemented, including
+legacy-record compatibility and desired-versus-live URL precedence. Public
+Caddy settings, execution, HTTPS URLs, and the extended public status JSON remain
+later implementation work. A standalone local Caddy prototype proved the
+control/data-plane choices; it did not implement servd integration. Existing user
+documentation remains authoritative for released commands.
 
 ## Scope and ownership
 

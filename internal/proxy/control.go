@@ -3,9 +3,12 @@ package proxy
 import (
 	"fmt"
 	"net"
+	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/reidransom/servd/internal/config"
+	"github.com/reidransom/servd/internal/flock"
 	"github.com/reidransom/servd/internal/netcheck"
 	"github.com/reidransom/servd/internal/state"
 	"github.com/reidransom/servd/internal/supervisor"
@@ -55,9 +58,23 @@ func startFirstRunPort(direct func(int) error, elevate func(int) error) (StartRe
 	}
 }
 
-// StartBackground launches the proxy worker with a listener acquired by the
-// invoking user or, only for a low port, the narrow bind helper.
+// StartBackground starts the native HTTP worker. Lifecycle ownership is locked
+// separately from state mutations, which never span startup or shutdown waits.
 func StartBackground(settings config.Settings) (StartResult, error) {
+	var result StartResult
+	err := withLifecycleLock(func() error {
+		var err error
+		result, err = startNativeBackground(settings)
+		return err
+	})
+	return result, err
+}
+
+func withLifecycleLock(fn func() error) error {
+	return flock.WithLock(filepath.Join(config.StateDir(), "proxy"), fn)
+}
+
+func startNativeBackground(settings config.Settings) (StartResult, error) {
 	st, err := state.Load()
 	if err != nil {
 		return StartResult{}, err
@@ -65,6 +82,10 @@ func StartBackground(settings config.Settings) (StartResult, error) {
 	if entry, ok := st.Get(Slug); ok && state.EntryAlive(entry) {
 		return StartResult{Port: entry.Port}, nil
 	}
+	if err := settings.Validate(); err != nil {
+		return StartResult{}, err
+	}
+	settings.Hostnames.TLDsFallback = slices.Clone(settings.Hostnames.TLDsFallback)
 
 	_, source, err := config.LoadSettingsWithSource()
 	if err != nil {
@@ -127,29 +148,41 @@ func recordProxyWorker(process workerProcess, settings config.Settings) error {
 			Cmd:       "servd proxy",
 			Log:       supervisor.LogPath(Slug),
 			StartedAt: time.Now(),
+			Proxy:     state.NativeProxyRuntime(settings),
 		}
 		return nil
 	})
 }
 
-// EffectiveSettings substitutes the live listener port while the proxy is
-// running. The caller's settings remain the preferred settings for next start.
+// EffectiveSettings overlays the live native endpoint and hostname snapshot.
+// Desired settings are retained by the caller for the next deliberate start.
 func EffectiveSettings(settings config.Settings, st *state.State) config.Settings {
 	if entry, ok := st.Get(Slug); ok && state.EntryAlive(entry) {
+		if entry.Proxy != nil {
+			if entry.Proxy.Validate(entry.Port) == nil {
+				return entry.Proxy.Apply(settings)
+			}
+			settings.Hostnames.TLDsFallback = slices.Clone(settings.Hostnames.TLDsFallback)
+			return settings
+		}
+		// Old records have no historical bind or hostname settings.
+		settings.Hostnames.HTTPS = false
+		settings.Hostnames.TLDsFallback = slices.Clone(settings.Hostnames.TLDsFallback)
 		return settingsWithPort(settings, entry.Port)
 	}
+	settings.Hostnames.TLDsFallback = slices.Clone(settings.Hostnames.TLDsFallback)
 	return settings
 }
 
 // StopBackground signals the background proxy and clears its state entry.
 func StopBackground() error {
-	return supervisor.Stop(Slug)
+	return withLifecycleLock(func() error { return supervisor.Stop(Slug) })
 }
 
 // Running reports whether the background proxy process is alive, with its pid.
 func Running(st *state.State) (bool, int) {
 	e, ok := st.Get(Slug)
-	if ok && state.EntryAlive(e) {
+	if ok && state.EntryAlive(e) && (e.Proxy == nil || e.Proxy.Validate(e.Port) == nil) {
 		return true, e.PID
 	}
 	return false, 0

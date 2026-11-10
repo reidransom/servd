@@ -2,19 +2,32 @@ package proxy
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"os"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/reidransom/servd/internal/config"
 )
 
-func workerArgs(port int, enableMDNS bool) []string {
-	args := []string{"__proxy-worker", "--port", strconv.Itoa(port)}
-	if enableMDNS {
-		args = append(args, "--enable-mdns")
+func workerArgs(snapshot string) []string {
+	return []string{"__proxy-worker", "--settings", snapshot}
+}
+
+func encodeWorkerSettings(settings config.Settings) (string, error) {
+	data, err := json.Marshal(settings)
+	return string(data), err
+}
+
+// DecodeWorkerSettings reads the invoking process's immutable launch snapshot.
+// Workers must not re-read next-start config.toml after a listener is acquired.
+func DecodeWorkerSettings(snapshot string) (config.Settings, error) {
+	var settings config.Settings
+	if err := json.Unmarshal([]byte(snapshot), &settings); err != nil {
+		return settings, fmt.Errorf("decode native worker settings: %w", err)
 	}
-	return args
+	return settings, settings.Validate()
 }
 
 func waitForWorkerReady(ready *os.File) error {

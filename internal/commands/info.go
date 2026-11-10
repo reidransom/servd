@@ -76,7 +76,7 @@ func newProxyInfo(settings config.Settings, st *state.State) proxyInfo {
 	running, pid := proxy.Running(st)
 	info := proxyInfo{
 		Running:             running,
-		Accepting:           proxy.Accepting(settings),
+		Accepting:           running && proxy.Accepting(settings),
 		PID:                 pid,
 		Port:                settings.Hostnames.HTTPPort,
 		PrimaryURLPattern:   settings.PrimaryURLPattern(),
