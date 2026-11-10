@@ -599,6 +599,34 @@ func TestProxyStartReportsBindFailure(t *testing.T) {
 	}
 }
 
+func TestProxyStartReloadsDesiredCaddyAndReportsMissingExecutable(t *testing.T) {
+	m, _ := selectionModel(t)
+	t.Setenv("PATH", t.TempDir())
+	desired := config.DefaultSettings()
+	desired.Proxy.Engine = config.CaddyEngine
+	desired.Hostnames.HTTPS = true
+	desired.Hostnames.HTTPPort = 48080
+	desired.Hostnames.HTTPSPort = 48443
+	if err := config.SaveSettings(desired); err != nil {
+		t.Fatal(err)
+	}
+	// The native display snapshot must not become a native startup fallback.
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("s")})
+	if cmd == nil {
+		t.Fatal("proxy start was not scheduled")
+	}
+	_, refresh := m.Update(proxyStartDone((&proxyStartExec{}).Run()))
+	m.Update(refresh())
+	view := ansi.Strip(m.View())
+	if m.busy || m.proxyRunning || m.rows[0][0] != "○" {
+		t.Fatalf("failed start advertised an active proxy: %s", view)
+	}
+	if !strings.Contains(view, "ERROR:") || !strings.Contains(view, "separately installed caddy executable") ||
+		!strings.Contains(view, "→ https://servd.localhost:48443/") {
+		t.Fatalf("missing Caddy did not report failure at the desired HTTPS endpoint:\n%s", view)
+	}
+}
+
 func TestProxySelectionRejectsSiteActionsAndGlobalProxyKey(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())

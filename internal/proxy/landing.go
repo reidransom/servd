@@ -46,7 +46,11 @@ func renderLanding(sites []config.Site, siteURL func(config.Site) string) string
 				b.WriteString(`" alt="QR code for ` + html.EscapeString(u) + `">`)
 			}
 			b.WriteString(`<a class="qr-url" href="` + html.EscapeString(u) + `">` + html.EscapeString(u) + `</a>`)
-			b.WriteString(`<p class="qr-notice">The scanning device needs network and DNS access to this address. Localhost and loopback addresses refer to the scanning device itself.</p></details>`)
+			b.WriteString(`<p class="qr-notice">The scanning device needs network and DNS access to this address. Localhost and loopback addresses refer to the scanning device itself.`)
+			if strings.HasPrefix(u, "https://") {
+				b.WriteString(` HTTPS also requires manually trusting this servd instance's internal CA on that client.`)
+			}
+			b.WriteString(`</p></details>`)
 			b.WriteString("</li>")
 		}
 		b.WriteString("</ul>")

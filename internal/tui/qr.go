@@ -84,7 +84,10 @@ func (m *model) handleQRKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) qrView() string {
-	const notice = "Scanning device needs network/DNS access. Localhost/loopback is local to the scanning device."
+	notice := "Scanning device needs network/DNS access. Localhost/loopback is local to the scanning device."
+	if strings.HasPrefix(m.qr.url, "https://") {
+		notice += " HTTPS also requires manually trusting this servd instance's internal CA on that client."
+	}
 	const hint = "Esc/Q/q close · Ctrl-C quit"
 	width := max(m.qr.width, min(64, max(32, m.width-2)))
 	body := titleStyle.Render("QR code") + "\n" + ansi.Hardwrap(m.qr.url, width, true) + "\n\n"

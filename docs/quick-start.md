@@ -37,4 +37,6 @@ Visit the site's primary URL at `http://acme.localhost/`. Visit the proxy landin
 
 The landing page and dashboard can display a QR code for a primary URL. It is generated locally and includes the active proxy port. The scanning device must be able to reach the proxy and resolve the hostname: `.localhost` and loopback addresses refer to the scanning device, not the computer running servd. Showing a code neither configures DNS nor exposes servd to a network.
 
+With Caddy HTTPS, the scanning client must also manually trust the instance's internal CA public certificate. Startup and QR display never install trust; see [manual client trust](../proxy-engines/#manual-client-trust-instructions-not-executed-by-servd). Never distribute CA private keys.
+
 Detailed command and hostname guides are available in the full documentation.

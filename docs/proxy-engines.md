@@ -16,7 +16,9 @@ complete validated Caddy reloads using the immutable launch snapshot. Rejected
 updates retain the last-applied routes/landing and log failure; corrected registry
 contents apply normally. CLI URL actions/output and extended public status JSON
 share the effective endpoint, including the landing URL and live-over-desired
-precedence. Complete TUI controls remain a subsequent task.
+precedence. Dashboard proxy-row controls use the same lifecycle for both engines;
+footer/open/copy/QR retain the live endpoint until an explicit stop/start reloads
+desired settings. Caddy QR notices also explain manual client-local CA trust.
 
 ## Scope and ownership
 
@@ -389,10 +391,14 @@ serving behavior and process targeting, not mock invocation counts.
 The separate explicit functional entry point will be
 `go run ./scripts/verify-caddy --caddy /absolute/path/to/caddy` (PATH lookup when the
 argument is omitted). It must fail if Caddy is absent; no build tags, environment
-opt-in, skipped success, or product sandbox mode. Later implementation tasks own
-this runner, full servd CLI/background/foreground and actual PTY dashboard
-verification. Capture browser-open requests; do not open a
-browser or change system services/trust/DNS/hosts for verification.
+opt-in, skipped success, or product sandbox mode. Task08 owns this permanent
+runner and consolidated acceptance. Task07 observed the built dashboard in a real
+PTY for both engines: explicit row-controlled native → Caddy → native switches,
+unchanged managed backend PID/content, live URLs across desired edits, decoded
+OSC 52 and rendered QR payloads matching CLI URLs, and captured opener requests.
+Missing Caddy, occupied HTTPS, and rejected registry updates were visible on the
+dashboard without a downgrade or false running state. Browser-open requests were
+captured; no browser, system services/trust/DNS/hosts changes were involved.
 
 A removed local-only prototype on 2026-11-10 used installed Caddy **v2.11.4** at
 `/home/reid/.local/share/mise/installs/caddy/2.11.4/caddy`, private temporary storage,

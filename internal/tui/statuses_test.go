@@ -175,3 +175,91 @@ func TestSelectedErrorShowsReason(t *testing.T) {
 		t.Errorf("selected error reason missing from view:\n%s", view)
 	}
 }
+
+func TestDashboardKeepsLiveEndpointAcrossDesiredEditsAndChildFailure(t *testing.T) {
+	m, out := selectionModel(t)
+	site := config.Site{Slug: "alpha", Path: t.TempDir(), Port: 4011, Cmd: "sleep 30"}
+	reg := &config.Registry{Sites: []config.Site{site}}
+	if err := reg.Save(); err != nil {
+		t.Fatal(err)
+	}
+	identity, err := state.ProcessIdentity(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	launched := config.DefaultSettings()
+	launched.Proxy.Engine = config.CaddyEngine
+	launched.Hostnames.HTTPS = true
+	launched.Hostnames.HTTPPort = 48080
+	launched.Hostnames.HTTPSPort = 48443
+	launched.Hostnames.TLD = "live.localhost"
+	entry := state.Entry{
+		Slug: proxy.Slug, PID: os.Getpid(), Identity: identity, Port: 48443,
+		Proxy: state.CaddyProxyRuntime(launched, state.CaddyRuntime{
+			PID: os.Getpid(), Identity: identity, AdminAddress: "127.0.0.1:49019",
+		}),
+	}
+	if err := state.Mutate(func(st *state.State) error {
+		st.Entries[proxy.Slug] = entry
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	desired := config.DefaultSettings()
+	desired.Hostnames.HTTPPort = 48081
+	desired.Hostnames.TLD = "next.localhost"
+	if err := config.SaveSettings(desired); err != nil {
+		t.Fatal(err)
+	}
+	m.Update(refreshCmd(m.settings)())
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 60})
+	assertURL := func(slug, want string) {
+		t.Helper()
+		if slug == proxy.Slug {
+			m.Update(tea.KeyMsg{Type: tea.KeyHome})
+		} else {
+			selectDashboardSite(t, m, slug)
+		}
+		if view := ansi.Strip(m.View()); !strings.Contains(view, "→ "+want) {
+			t.Fatalf("footer does not use %q:\n%s", want, view)
+		}
+		if err := out.Truncate(0); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := out.Seek(0, 0); err != nil {
+			t.Fatal(err)
+		}
+		_, copy := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c")})
+		m.Update(copy())
+		if got := copiedText(t, out); got != want {
+			t.Fatalf("clipboard = %q, want %q", got, want)
+		}
+		m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("Q")})
+		if view := ansi.Strip(m.View()); !strings.Contains(view, want) {
+			t.Fatalf("QR overlay lost selected URL %q:\n%s", want, view)
+		}
+		m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	}
+	if !m.proxyRunning || m.rows[0][0] != "●" {
+		t.Fatal("matching live Caddy identities were not shown as running")
+	}
+	assertURL(proxy.Slug, "https://servd.live.localhost:48443/")
+	assertURL(site.Slug, "https://alpha.live.localhost:48443/")
+
+	// An owned child no longer matching its recorded identity must not keep
+	// advertising a live HTTPS endpoint, even while its controller is alive.
+	if err := state.Mutate(func(st *state.State) error {
+		e := st.Entries[proxy.Slug]
+		e.Proxy.Caddy.Identity++
+		st.Entries[proxy.Slug] = e
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m.Update(refreshCmd(m.settings)())
+	if m.proxyRunning || m.rows[0][0] != "○" {
+		t.Fatal("failed Caddy child still shown as running")
+	}
+	assertURL(site.Slug, "http://alpha.next.localhost:48081/")
+	assertURL(proxy.Slug, "http://servd.next.localhost:48081/")
+}
