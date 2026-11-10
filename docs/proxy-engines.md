@@ -9,11 +9,11 @@ permalink: /proxy-engines/
 Caddy support is already shipped. servd currently implements only native HTTP
 and rejects `hostnames.https = true`. Native lifecycle isolation and the optional
 active endpoint/hostname snapshot described below are implemented, including
-legacy-record compatibility and desired-versus-live URL precedence. Public
-Caddy settings, execution, HTTPS URLs, and the extended public status JSON remain
-later implementation work. A standalone local Caddy prototype proved the
-control/data-plane choices; it did not implement servd integration. Existing user
-documentation remains authoritative for released commands.
+legacy-record compatibility and desired-versus-live URL precedence. Direct Caddy
+JSON generation and shared native/Caddy landing rendering are implemented, but
+public Caddy settings, execution, HTTPS URLs, and the extended public status JSON
+remain later implementation work. Existing user documentation remains
+authoritative for released commands.
 
 ## Scope and ownership
 
@@ -278,6 +278,28 @@ behavior is unchanged. The final HTTPS catch-all returns 404; an unknown SNI may
 fail TLS before receiving HTTP, and need not receive a certificate. TLS Host
 mismatches must never become an alias for a registered app.
 
+### Implemented generator boundary
+
+`proxy.GenerateCaddyConfig(settings, sites, CaddyConfigOptions)` produces the
+complete native JSON document without starting listeners or requiring the Caddy
+Go module. Settings supply the frozen hostname inventory, HTTP port, and bind
+host; normalized controller options supply the HTTPS port, private admin address,
+and absolute persistent storage root. These options are not another public TOML
+API. The eventual controller must run the resolved executable's `caddy validate`
+before applying the document.
+
+Generation rejects invalid hostname inventories, ambiguous owners (including any
+landing collision), invalid listener/admin/storage endpoints, and backend ports
+that would loop into a Caddy listener. App and landing HTTPS routes also require
+matching TLS SNI and HTTP Host, so a valid certificate for one registered site
+cannot front another site's route. Unknown/mismatched HTTPS Hosts fall through
+to the explicit 404 response. HTTP redirects match only the exact inventory.
+
+Native and Caddy use one landing renderer for site sorting order, escaped links,
+PNG QR codes, empty-registry text, and network caveats. The native caller retains
+its HTTP URLs and unknown-host behavior; Caddy embeds the rendered HTTPS HTML
+directly in its configuration. No native listener or renderer endpoint is needed.
+
 ## Manual client trust (instructions, not executed by servd)
 
 The public root certificate is always
@@ -342,8 +364,8 @@ The separate explicit functional entry point will be
 `go run ./scripts/verify-caddy --caddy /absolute/path/to/caddy` (PATH lookup when the
 argument is omitted). It must fail if Caddy is absent; no build tags, environment
 opt-in, skipped success, or product sandbox mode. Later implementation tasks own
-this runner, real WebSocket exchange, full servd CLI/background/foreground and
-actual PTY dashboard verification. Capture browser-open requests; do not open a
+this runner, full servd CLI/background/foreground and actual PTY dashboard
+verification. Capture browser-open requests; do not open a
 browser or change system services/trust/DNS/hosts for verification.
 
 A removed local-only prototype on 2026-11-10 used installed Caddy **v2.11.4** at
@@ -380,6 +402,38 @@ The prototype required an explicit matching admin Origin and deduplicated TLS
 subjects; an initial candidate with duplicate subjects correctly failed validation
 before the corrected candidate succeeded. No system/browser trust installation,
 public CA, DNS lookup for route names, or existing Caddy service was used.
+
+### Production generator verification
+
+On 2026-11-10 a removed throwaway Go driver called `GenerateCaddyConfig` and ran
+the same Caddy v2.11.4 executable against its output (`validate`: exit 0, `Valid
+configuration`). With only Caddy and two distinguishable local HTTP backends:
+
+- Client-specific root trust and explicit loopback dialing verified all seven
+  exact certificates: primary `demo.localhost`, nested `auth.demo.localhost`,
+  each site's `dev.example.invalid` and `127.0.0.1.nip.io` fallbacks, and
+  `servd.localhost`. Every leaf had only its requested exact DNS SAN and the
+  Caddy local intermediate issuer.
+- Both backend Host policies, original-authority XFH, literal HTTPS XFP, and
+  peer-derived XFF survived spoofed inbound forwarded headers. Both backends
+  completed real WebSocket upgrades and two bidirectional message exchanges.
+- Every known HTTP name returned 308 preserving escaped path/query and the
+  custom HTTPS port. Unknown HTTP/HTTPS Hosts and cross-site SNI/Host fronting
+  returned 404 without reaching a backend; unknown SNI failed TLS.
+- Caddy directly served the shared landing HTML and valid embedded PNG QR images
+  matching the expected HTTPS payloads. Landing-name collisions failed
+  generation; a complete empty-registry reload served the existing empty text.
+- The log confirmed automatic trust installation was disabled. Owned shutdown
+  exited 0 and closed both public listeners and admin; both backends remained
+  reachable before their independent teardown. Temporary CA/config/logs were
+  removed. No native proxy, DNS/hosts/trust edits, or existing-service changes
+  were involved.
+
+Focused rejection tests, `go test ./...`, and the explicit native CLI lifecycle
+smoke passed. This proves the implemented generator on Linux at high ports, not
+the still-unimplemented public Caddy lifecycle/URL/TUI integration, privileged
+ports, live mDNS, or macOS/Windows execution. The ordinary suite has no Caddy
+executable prerequisite.
 
 Caddy references: [administration API](https://caddyserver.com/docs/api),
 [local HTTPS and disabling trust installation](https://caddyserver.com/docs/automatic-https#local-https),
