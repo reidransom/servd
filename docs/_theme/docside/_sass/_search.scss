@@ -1,0 +1,83 @@
+// Vega owns controls and the native dialog surface; Docside owns search layout.
+@mixin compact-search {
+  #site-search { flex: 0 0 auto; }
+  #search-toggle { width: 2.5rem; padding-inline: 0; justify-content: center; }
+  #search-toggle > span,
+  #search-toggle > kbd { display: none; }
+}
+
+@layer docside {
+  #site-search {
+    min-width: 0;
+    flex: 1 1 18rem;
+    max-width: 22rem;
+  }
+  #search-toggle {
+    position: relative;
+    justify-content: flex-start;
+    width: 100%;
+    color: var(--muted-foreground);
+  }
+  #search-toggle::after {
+    content: '';
+    position: absolute;
+    inset-block: min(0px, calc((2.25rem - 44px) / 2));
+    inset-inline: 0;
+  }
+  #search-toggle > span { overflow: hidden; text-overflow: ellipsis; }
+  #search-toggle > kbd {
+    display: flex;
+    gap: 0.25em;
+    margin-inline-start: auto;
+  }
+  #search-toggle kbd {
+    border-radius: var(--radius-sm);
+    padding-inline: 0.375rem;
+    background: var(--muted);
+    color: var(--muted-foreground);
+    font-family: var(--font-sans);
+    font-size: var(--docside-text-2xs);
+  }
+  #search-dialog > .search-dialog-frame {
+    width: calc(100% - 2rem);
+    max-width: 40rem;
+    min-height: 15rem;
+  }
+  .search-dialog-frame > header {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  #search-input { flex: 1 1 12rem; width: 0; unicode-bidi: plaintext; }
+  #search-close { flex: none; }
+  .search-dialog-frame > section { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  #search-status { color: var(--muted-foreground); overflow-wrap: anywhere; }
+  #search-status p { margin: 0; }
+  #search-status button { margin-top: 0.75rem; }
+  #search-results ol { margin: 1rem 0 0; padding: 0; list-style: none; }
+  #search-results li + li { margin-top: 0.5rem; }
+  #search-results a {
+    display: block;
+    border-radius: var(--radius-md);
+    padding: 0.75rem;
+    color: var(--popover-foreground);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  #search-results a:hover,
+  #search-results a:focus-visible { background: var(--accent); color: var(--accent-foreground); }
+  .search-title { font-weight: 600; }
+  #search-results p { margin: 0.375rem 0 0; color: var(--muted-foreground); }
+  body[data-search-modal-open] { overflow: hidden; }
+  @media (max-width: 49.999rem) { @include compact-search; }
+  :root[data-compact-sidebar] { @include compact-search; }
+  @media (max-width: 49.999rem) {
+    #search-dialog > .search-dialog-frame { padding: 1rem; gap: 1rem; }
+  }
+  @media (any-pointer: coarse) {
+    #search-close, #search-status button { min-height: 44px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #search-dialog, #search-dialog::backdrop, #search-dialog > * { transition: none; }
+  }
+}

@@ -1,0 +1,40 @@
+{% assign callout_type = include.type | default: 'note' | strip %}
+{% unless callout_type == 'note' or callout_type == 'tip' or callout_type == 'caution' or callout_type == 'danger' %}
+  {% assign callout_type = 'note' %}
+{% endunless %}
+{% case callout_type %}
+  {% when 'tip' %}
+    {% capture callout_title_default %}{% include private/ui-message.html key='docside.callout.tip' default='Tip' %}{% endcapture %}
+    {% assign callout_icon_default = 'rocket' %}
+  {% when 'caution' %}
+    {% capture callout_title_default %}{% include private/ui-message.html key='docside.callout.caution' default='Caution' %}{% endcapture %}
+    {% assign callout_icon_default = 'warning' %}
+  {% when 'danger' %}
+    {% capture callout_title_default %}{% include private/ui-message.html key='docside.callout.danger' default='Danger' %}{% endcapture %}
+    {% assign callout_icon_default = 'error' %}
+  {% else %}
+    {% capture callout_title_default %}{% include private/ui-message.html key='docside.callout.note' default='Note' %}{% endcapture %}
+    {% assign callout_icon_default = 'information' %}
+{% endcase %}
+{% assign callout_title = include.title | default: callout_title_default | strip %}
+{% if callout_title == '' %}
+  {% assign callout_title = callout_title_default %}
+{% endif %}
+{% assign callout_icon = callout_icon_default %}
+{% if include.icon %}
+  {% capture callout_custom_icon_path %}{% include private/icon-path.html name=include.icon %}{% endcapture %}
+  {% assign callout_custom_icon_path = callout_custom_icon_path | strip %}
+  {% if callout_custom_icon_path != '' %}
+    {% assign callout_icon = include.icon %}
+  {% endif %}
+{% endif %}
+{% assign callout_content = include.content | strip %}
+{% if callout_content != '' %}
+  {% assign docside_callout_index = docside_callout_index | default: 0 | plus: 1 %}
+  {% assign callout_title_id = 'docside-callout-title-' | append: docside_callout_index %}
+<aside class="alert not-content" data-status="{{ callout_type }}" aria-labelledby="{{ callout_title_id }}">
+  {% include components/icon.html name=callout_icon %}
+  <div data-title id="{{ callout_title_id }}">{{ callout_title | escape }}</div>
+  <section class="sl-markdown-content">{{ include.content | markdownify }}</section>
+</aside>
+{% endif %}

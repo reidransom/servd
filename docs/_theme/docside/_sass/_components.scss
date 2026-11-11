@@ -1,0 +1,547 @@
+/*! Content component geometry adapted from stock Starlight 39d4e71; MIT, Astro contributors. */
+@layer docside {
+
+  .sl-icon {
+    display: inline-block;
+    flex: none;
+    width: 1em;
+    height: 1em;
+    color: inherit;
+    vertical-align: -0.125em;
+  }
+
+  html[dir='rtl']
+    .sl-icon:is([data-icon='left-arrow'], [data-icon='left-caret'], [data-icon='right-arrow'], [data-icon='right-caret']) {
+    transform: scaleX(-1);
+  }
+
+  .sl-icon.small {
+    font-size: 0.875rem;
+  }
+
+  .sl-icon.medium {
+    font-size: 1rem;
+  }
+
+  .sl-icon.large {
+    font-size: 1.5rem;
+  }
+
+  .sl-icon.color-accent {
+    color: var(--primary);
+  }
+
+  .sl-icon.color-blue {
+    color: var(--docside-status-blue-text);
+  }
+
+  .sl-icon.color-green {
+    color: var(--docside-status-green-text);
+  }
+
+  .sl-icon.color-orange {
+    color: var(--docside-status-orange-text);
+  }
+
+  .sl-icon.color-purple {
+    color: var(--docside-status-purple-text);
+  }
+
+  .sl-icon.color-red {
+    color: var(--docside-status-red-text);
+  }
+
+  .sl-icon.color-gray {
+    color: var(--muted-foreground);
+  }
+
+  .icon-contract-fixtures {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  .icon-contract-fixtures :is(a, button) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  .icon-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+    gap: 1rem;
+  }
+
+  .icon-sample {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    justify-content: center;
+    padding: 0.75rem;
+    overflow-wrap: anywhere;
+    text-align: center;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+  }
+
+  .icon-geometry-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: 0.75rem;
+  }
+
+  .icon-geometry-sample {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* Vega owns geometry; documentation statuses add only semantic color pairs. */
+  @each $status, $color in ('note': 'blue', 'tip': 'purple', 'caution': 'orange', 'danger': 'red', 'success': 'green') {
+    .badge[data-status='#{$status}'],
+    .alert[data-status='#{$status}'] {
+      color: var(--docside-status-#{$color}-text);
+      background-color: var(--docside-status-#{$color}-surface);
+      border-color: var(--docside-status-#{$color});
+    }
+  }
+
+  .badge {
+    max-width: 100%;
+    height: auto;
+    min-height: 1.25rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    vertical-align: middle;
+  }
+
+  .badge > span {
+    min-width: 0;
+  }
+
+  .badge[data-size='small'] {
+    font-size: 0.6875rem;
+    padding-inline: 0.375rem;
+  }
+
+  .badge[data-size='large'] {
+    font-size: 0.875rem;
+    padding-inline: 0.625rem;
+  }
+
+  #site-nav .badge {
+    flex-shrink: 1;
+  }
+
+  #site-nav a > *:not(:last-child) {
+    margin-inline-end: 0.25em;
+  }
+
+  .sl-markdown-content :is(h1, h2, h3, h4, h5, h6) .badge {
+    vertical-align: middle;
+  }
+
+  .sl-markdown-content
+    :is(h1, h2, h3, h4, h5, h6):has(+ p > .badge:only-child) {
+    display: inline-block;
+  }
+
+  .sl-markdown-content
+    :is(h1, h2, h3, h4, h5, h6)
+    + p:has(> .badge:only-child) {
+    display: inline;
+    margin: 0;
+    margin-inline-start: 0.25em;
+    vertical-align: middle;
+  }
+
+  .sl-markdown-content
+    .sl-heading-wrapper:has(> .badge)
+    > :first-child {
+    padding-inline-end: 0.25em;
+  }
+
+  .sl-markdown-content .sl-heading-wrapper > .badge {
+    margin-inline-end: var(--docside-anchor-icon-space);
+    vertical-align: middle;
+  }
+
+  .sl-steps {
+    --bullet-size: calc(var(--docside-line-height) * 1rem);
+    --bullet-margin: 0.375rem;
+    padding-inline-start: 0;
+    list-style: none;
+    counter-reset: steps-counter var(--docside-steps-start, 0);
+  }
+
+  .sl-steps > li {
+    position: relative;
+    min-height: calc(var(--bullet-size) + var(--bullet-margin));
+    padding-bottom: 1px;
+    padding-inline-start: calc(var(--bullet-size) + 1rem);
+    counter-increment: steps-counter;
+  }
+
+  .sl-steps > li + li {
+    margin-top: 0;
+  }
+
+  .sl-steps > li::before {
+    position: absolute;
+    inset-inline-start: 0;
+    top: 0;
+    width: var(--bullet-size);
+    height: var(--bullet-size);
+    color: var(--foreground);
+    font-size: var(--docside-text-xs);
+    font-weight: 600;
+    line-height: var(--bullet-size);
+    text-align: center;
+    content: counter(steps-counter);
+    background-color: var(--muted);
+    border-radius: 99rem;
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+
+  .sl-steps > li::after {
+    --guide-width: 1px;
+    position: absolute;
+    inset-inline-start: calc((var(--bullet-size) - var(--guide-width)) / 2);
+    top: calc(var(--bullet-size) + var(--bullet-margin));
+    bottom: var(--bullet-margin);
+    width: var(--guide-width);
+    content: '';
+    background-color: var(--border);
+  }
+
+  .sl-steps > li > :first-child {
+    --lh: calc(1em * var(--docside-line-height));
+    --shift-y: calc(0.5 * (var(--bullet-size) - var(--lh)));
+    margin-bottom: var(--shift-y);
+    transform: translateY(var(--shift-y));
+  }
+
+  .sl-steps > li > :first-child:where(h1, h2, h3, h4, h5, h6) {
+    --lh: calc(1em * var(--docside-line-height-headings));
+  }
+
+  @supports (--prop: 1lh) {
+    .sl-steps > li > :first-child {
+      --lh: 1lh;
+    }
+  }
+
+  .file-tree {
+    --x-space: 1.5rem;
+    --y-space: 0.125rem;
+    --y-pad: 0;
+    display: block;
+    padding: 1rem;
+    overflow-x: auto;
+    font-family: var(--font-mono);
+    font-size: var(--docside-text-xs);
+    background-color: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    contain: paint;
+  }
+
+  .file-tree .directory > details {
+    padding: 0;
+    padding-inline-start: var(--x-space);
+    background: transparent;
+    border: 0;
+  }
+
+  .file-tree .directory > details > summary {
+    display: list-item;
+    max-width: 100%;
+    padding: var(--y-pad) 0.625rem;
+    margin-inline-start: calc(-1 * var(--x-space));
+    color: var(--foreground);
+    font-weight: normal;
+    border: 0;
+  }
+
+  .file-tree .directory > details > summary::marker,
+  .file-tree .directory > details > summary::-webkit-details-marker {
+    color: var(--muted-foreground);
+  }
+
+  .file-tree .directory > details > summary:hover,
+  .file-tree .directory > details > summary:hover .tree-icon {
+    color: var(--primary);
+    cursor: pointer;
+    fill: currentColor;
+  }
+
+  .file-tree .directory > details > summary:hover ~ ul {
+    border-color: var(--border);
+  }
+
+  .file-tree .directory > details > summary:hover .highlight .tree-icon {
+    color: var(--primary-foreground);
+    fill: currentColor;
+  }
+
+  .file-tree ul {
+    padding: 0;
+    padding-inline-start: 0.125rem;
+    margin-inline-start: 0.5rem;
+    list-style: none;
+    border-inline-start: 1px solid var(--border);
+  }
+
+  .file-tree > ul {
+    padding: 0;
+    margin: 0;
+    border: 0;
+  }
+
+  .file-tree li {
+    padding: var(--y-pad) 0;
+    margin: var(--y-space) 0;
+  }
+
+  .file-tree .file {
+    margin-inline-start: calc(var(--x-space) - 0.125rem);
+    color: var(--foreground);
+  }
+
+  .file-tree .tree-entry {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    max-width: calc(100% - 1rem);
+  }
+
+  .file-tree .tree-entry > :first-child {
+    flex-shrink: 0;
+  }
+
+
+  .file-tree .omission {
+    padding-inline-start: 0.375rem;
+    color: var(--muted-foreground);
+    font-style: italic;
+  }
+
+  .file-tree .comment {
+    min-width: 12rem;
+    max-width: 24rem;
+    padding-inline-start: 1.625rem;
+    color: var(--muted-foreground);
+  }
+
+  .file-tree .comment {
+    overflow-wrap: anywhere;
+  }
+
+  .file-tree .highlight {
+    display: inline-block;
+    padding-inline-end: 0.5rem;
+    color: var(--primary-foreground);
+    font-weight: 600;
+    background-color: var(--primary);
+    border-radius: 0.25rem;
+  }
+
+  .file-tree svg {
+    display: inline;
+    width: 0.875rem;
+    height: 0.875rem;
+    margin-inline: 0.25rem 0.375rem;
+    vertical-align: middle;
+    fill: var(--muted-foreground);
+  }
+
+  .file-tree .highlight svg.tree-icon {
+    fill: currentColor;
+  }
+
+  .file-tree .entry-name {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  .card-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .sl-markdown-content .card-grid,
+  .sl-markdown-content .card-grid > * {
+    margin-top: 0;
+  }
+
+  .card {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+
+  .docside-card-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .card > section,
+  .alert > section {
+    min-width: 0;
+  }
+
+  .docside-link-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding-inline: 1.5rem;
+    text-decoration: none;
+  }
+
+  .docside-link-card-content {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .docside-link-card-title {
+    font-size: 1rem;
+    font-weight: 500;
+  }
+
+  .docside-link-card-description,
+  .docside-link-card > svg {
+    color: var(--muted-foreground);
+  }
+
+  .docside-link-card:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+
+  .docside-link-card:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+
+
+  .docside-tabs {
+    min-width: 0;
+    margin-block: var(--docside-content-gap-y);
+  }
+
+  .docside-tabs > .tab-item + .tab-item {
+    margin-top: 1.5rem;
+  }
+
+  .tab-item-label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+    color: var(--foreground);
+    font-size: var(--docside-text-lg);
+  }
+
+  /* Vega owns the tab treatment; only long-label overflow is local. */
+  .docside-tabs > [role='tablist'] {
+    max-width: 100%;
+    overflow-x: auto;
+    justify-content: start;
+  }
+
+  .docside-tabs > [role='tablist'] > [role='tab'] {
+    flex: 0 0 auto;
+  }
+
+
+
+  .tab-panel > :first-child {
+    margin-top: 0;
+  }
+
+
+  /* Long authored action labels must wrap without changing Vega's controls. */
+  .docside-action {
+    max-width: 100%;
+    height: auto;
+    min-height: 2.25rem;
+    padding-block: 0.5rem;
+    white-space: normal;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+
+  .docside-action > span {
+    min-width: 0;
+  }
+
+  .sl-markdown-content > .docside-action {
+    margin-block: 0.5rem;
+    margin-inline-end: 0.5rem;
+  }
+
+  .alert {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .sl-markdown-content > :is(.alert, .card, .card-grid, .file-tree) {
+    margin-block: var(--docside-content-gap-y);
+  }
+
+  .alert > [data-title] {
+    min-width: 0;
+  }
+
+  .alert:has(> svg) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .alert > section {
+    color: var(--foreground);
+    text-wrap: pretty;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: stretch;
+  }
+
+  .alert:has(> svg) > section {
+    grid-column: 2;
+  }
+
+  .alert > section > :first-child,
+  .card > section > :first-child {
+    margin-top: 0;
+  }
+
+  .alert > section > :last-child,
+  .card > section > :last-child {
+    margin-bottom: 0;
+  }
+  @media (min-width: 50rem) {
+    .card-grid {
+      align-items: start;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.5rem;
+    }
+
+    .card-grid.stagger {
+      --stagger-height: 5rem;
+      padding-bottom: var(--stagger-height);
+    }
+
+    .card-grid.stagger > :nth-child(2n) {
+      transform: translateY(var(--stagger-height));
+    }
+  }
+}

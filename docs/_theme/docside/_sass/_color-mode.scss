@@ -1,0 +1,19 @@
+@layer docside {
+  #mode-picker { flex: none; }
+  #mode-picker label { position: relative; display: flex; align-items: center; }
+  #color-mode {
+    padding-inline-start: 2rem;
+    width: 8.5em;
+    max-width: 100%;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  #mode-picker .mode-icon {
+    position: absolute;
+    inset-inline-start: 0.625rem;
+    pointer-events: none;
+    color: var(--muted-foreground);
+  }
+  #site-nav #mode-picker { margin-top: 0.75rem; }
+  #site-nav #color-mode { min-height: 44px; }
+}

@@ -1,0 +1,161 @@
+/*! Hero geometry adapted from stock Starlight 39d4e71; MIT, Astro contributors. */
+@layer docside {
+  .splash-frame {
+    min-height: 100vh;
+    padding-top: var(--docside-nav-height);
+  }
+
+  .splash-pane .content-container {
+    max-width: var(--docside-content-width);
+    margin-inline: auto;
+  }
+
+  .splash-pane .content-container:has(> .hero) {
+    max-width: 80rem;
+  }
+
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    gap: 1rem;
+    padding-bottom: 1rem;
+  }
+
+  .hero-image {
+    object-fit: contain;
+    width: min(70%, 20rem);
+    height: auto;
+    margin-inline: auto;
+  }
+
+  .hero-image[src$='/paper-dragon-docs.webp'] {
+    width: min(100%, 30rem);
+  }
+
+  .hero-image-light {
+    display: none;
+  }
+
+  [data-color-scheme='light'] .hero-image-dark {
+    display: none;
+  }
+
+  [data-color-scheme='light'] .hero-image-light {
+    display: block;
+  }
+
+  // Depth is a progressive enhancement: the uninitialized image stays original.
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+
+    .hero-image[data-hero-depth].is-depth-ready {
+      transform: perspective(1000px) rotateX(var(--docside-hero-depth-x, -2deg))
+        rotateY(var(--docside-hero-depth-y, -4deg)) scale(0.97);
+      transform-origin: 50% 50%;
+      filter: drop-shadow(0.6rem 1rem 1.25rem var(--docside-hero-depth-shadow-color));
+      transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .hero-image[data-hero-depth].is-depth-tracking {
+      transition-duration: 120ms;
+      will-change: transform;
+    }
+
+    .hero-image[data-hero-depth].is-depth-entering {
+      animation: hero-depth-enter 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+      will-change: transform, filter;
+    }
+
+    @keyframes hero-depth-enter {
+      from {
+        transform: perspective(1000px) translateY(0.6rem) rotateX(3deg)
+          rotateY(-7deg) scale(0.94);
+        filter: drop-shadow(0.2rem 0.3rem 0.4rem var(--docside-hero-depth-shadow-color-enter));
+      }
+
+      to {
+        transform: perspective(1000px) rotateX(var(--docside-hero-depth-x, -2deg))
+          rotateY(var(--docside-hero-depth-y, -4deg)) scale(0.97);
+        filter: drop-shadow(0.6rem 1rem 1.25rem var(--docside-hero-depth-shadow-color));
+      }
+    }
+  }
+
+  .hero-stack,
+  .hero-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .hero-stack {
+    gap: clamp(1.5rem, calc(1.5rem + 1vw), 2rem);
+    text-align: center;
+  }
+
+  .hero-copy {
+    gap: 1rem;
+  }
+
+  .hero-copy > * {
+    max-width: 50ch;
+  }
+
+  .hero h1 {
+    margin: 0;
+    font-size: clamp(var(--docside-text-3xl), calc(0.25rem + 5vw), var(--docside-text-6xl));
+  }
+
+  .hero-tagline {
+    font-size: clamp(var(--docside-text-base), calc(0.0625rem + 2vw), var(--docside-text-xl));
+    color: var(--muted-foreground);
+  }
+
+  .hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.75rem;
+  }
+  .hero-actions .btn { min-height: 44px; }
+  .hero:not(:has(> .hero-image)) { grid-template-columns: minmax(0, 1fr); }
+
+
+  @media (min-width: 50rem) {
+    .hero {
+      grid-template-columns: minmax(0, 34rem) minmax(0, 25rem);
+      justify-content: center;
+      gap: 4rem;
+      padding-block: clamp(2.5rem, calc(1rem + 10vmin), 10rem);
+    }
+
+    .hero-image {
+      order: 2;
+      width: min(100%, 25rem);
+      margin-inline: 0;
+    }
+
+    .hero:has(> .hero-image[src$='/paper-dragon-docs.webp']) {
+      grid-template-columns: minmax(0, 34rem) minmax(0, 34rem);
+      gap: 2rem;
+    }
+
+    .hero-image[src$='/paper-dragon-docs.webp'] {
+      width: 100%;
+    }
+
+    .hero-stack {
+      text-align: start;
+    }
+
+    .hero-stack,
+    .hero-copy {
+      align-items: flex-start;
+    }
+
+    .hero-actions {
+      justify-content: flex-start;
+    }
+
+  }
+}

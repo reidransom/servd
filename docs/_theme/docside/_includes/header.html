@@ -1,0 +1,38 @@
+{% assign site_title_href = '/' | relative_url %}{% if page.language %}{% assign site_title_href = '/' | localized_url | relative_url %}{% endif %}
+<a class="site-title" href="{{ site_title_href | escape }}">{{ site.title | escape }}</a>
+<div id="site-search"{% unless page.language %} data-corpus="{{ '/assets/search-data.json' | relative_url | escape }}"{% endunless %} data-search-retry="{% include private/ui-message.html key='docside.search.retry' default='Retry' %}" data-search-empty="{% include private/ui-message.html key='docside.search.empty' default='Enter words to search this documentation.' %}" data-search-loading="{% include private/ui-message.html key='docside.search.loading' default='Loading search…' %}" data-search-error="{% include private/ui-message.html key='docside.search.error' default='Search could not load. Check your connection and retry.' %}" data-search-no-results="{% include private/ui-message.html key='docside.search.no_results' default='No results found. Check spelling or try fewer words.' %}" data-search-one-result="{% include private/ui-message.html key='docside.search.one_result' default='{count} result' %}" data-search-results="{% include private/ui-message.html key='docside.search.results' default='{count} results' %}">
+  <button class="btn" data-variant="outline" id="search-toggle" type="button" disabled aria-label="{% include private/ui-message.html key='docside.search.label' default='Search' %}" aria-keyshortcuts="Control+K">
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2" d="m21 21-4.3-4.3m2.3-5.2a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z"/></svg>
+    <span aria-hidden="true">{% include private/ui-message.html key='docside.search.label' default='Search' %}</span>
+    <kbd aria-hidden="true"><kbd data-search-key>Ctrl</kbd><kbd>K</kbd></kbd>
+  </button>
+  <dialog class="dialog" id="search-dialog" aria-label="{% include private/ui-message.html key='docside.search.dialog_label' default='Search documentation' %}">
+    <div class="search-dialog-frame">
+      <header>
+        <label for="search-input" class="sr-only">{% include private/ui-message.html key='docside.search.input_label' default='Search documentation' %}</label>
+        <input class="input" id="search-input" type="search" dir="auto" autocomplete="off" placeholder="{% include private/ui-message.html key='docside.search.placeholder' default='Search documentation' %}">
+        <button class="btn" data-variant="ghost" id="search-close" type="button">{% include private/ui-message.html key='docside.search.cancel' default='Cancel' %}</button>
+      </header>
+      <section>
+        <div id="search-status" role="status"></div>
+        <div id="search-results"></div>
+      </section>
+    </div>
+  </dialog>
+  {% if page.language %}<script id="search-corpus" type="application/json">{% include private/search-corpus.html %}</script>{% endif %}
+</div>
+<div id="global-controls">
+  {% include private/language-picker.html %}
+  {% include private/version-picker.html %}
+  <div id="mode-picker" data-global-control hidden>
+    <label>
+      <span class="sr-only">{% include private/ui-message.html key='docside.color_mode.label' default='Select theme' %}</span>
+      <svg class="mode-icon" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+      <select class="select" id="color-mode" autocomplete="off"
+        {% if page.language %}data-label-dark="{% include private/ui-message.html key='docside.color_mode.dark' default='Dark' %}"
+        data-label-light="{% include private/ui-message.html key='docside.color_mode.light' default='Light' %}"{% endif %}>
+        <option value="auto" selected>{% include private/ui-message.html key='docside.color_mode.auto' default='Auto' %}</option>
+      </select>
+    </label>
+  </div>
+</div>

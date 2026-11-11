@@ -1,0 +1,54 @@
+/*! Shell values adapted from Starlight 39d4e71; MIT, Astro contributors. See assets/starlight-LICENSE. */
+@layer docside {
+  :root {
+    --docside-text-2xs: 0.75rem;
+    --docside-text-xs: 0.8125rem;
+    --docside-text-sm: 0.875rem;
+    --docside-text-base: 1rem;
+    --docside-text-lg: 1.125rem;
+    --docside-text-xl: 1.25rem;
+    --docside-text-2xl: 1.5rem;
+    --docside-text-3xl: 1.8125rem;
+    --docside-text-4xl: 2.1875rem;
+    --docside-text-5xl: 2.625rem;
+    --docside-text-6xl: 4rem;
+    --docside-text-body: var(--docside-text-base);
+    --docside-text-code: var(--docside-text-sm);
+    --docside-text-code-sm: var(--docside-text-xs);
+    --docside-text-h1: var(--docside-text-4xl);
+    --docside-text-h2: var(--docside-text-3xl);
+    --docside-text-h3: var(--docside-text-2xl);
+    --docside-text-h4: var(--docside-text-xl);
+    --docside-text-h5: var(--docside-text-lg);
+    --docside-text-h6: var(--docside-text-base);
+    --docside-line-height: 1.75;
+    --docside-line-height-headings: 1.2;
+    --docside-nav-height: 3.5rem;
+    --docside-nav-pad-x: 1rem;
+    --docside-nav-pad-y: 0.75rem;
+    --docside-mobile-toc-height: 3rem;
+    --docside-sidebar-width: 18.75rem;
+    --docside-sidebar-pad-x: 1rem;
+    --docside-content-width: 45rem;
+    --docside-content-pad-x: 1rem;
+    --docside-content-gap-y: 1rem;
+    --docside-main-pad: 0 0 3vh 0;
+    --docside-outline-offset-inside: -0.1875rem;
+  }
+  @media (min-width: 50rem) {
+    :root:not([data-compact-sidebar]) {
+      --docside-nav-height: 4rem;
+      --docside-nav-pad-x: 1.5rem;
+      --docside-text-h1: var(--docside-text-5xl);
+      --docside-text-h2: var(--docside-text-4xl);
+      --docside-text-h3: var(--docside-text-3xl);
+      --docside-text-h4: var(--docside-text-2xl);
+    }
+  }
+  @media (min-width: 72rem) {
+    :root:not([data-compact-toc]) {
+      --docside-content-pad-x: 1.5rem;
+      --docside-mobile-toc-height: 0rem;
+    }
+  }
+}

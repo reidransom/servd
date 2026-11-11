@@ -1,0 +1,23 @@
+{% assign versioning = site.docside_versioning %}
+{% assign versions = versioning.entries %}
+{% if versions.size > 1 %}
+  {% assign active_version = nil %}
+  {% for version in versions %}
+    {% if version.id == versioning.active_id %}{% assign active_version = version %}{% endif %}
+  {% endfor %}
+  {% if active_version %}
+<details id="version-picker" data-global-control>
+  <summary class="btn" data-variant="ghost" aria-label="{% include private/ui-message.html key='docside.version' default='Version' %}: {{ active_version.label | escape }}">
+    <span class="version-picker-control">
+      <span class="version-current">{{ active_version.label | escape }}</span>
+      <svg class="version-caret" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m6.3 9 5.7 5.7L17.7 9l1.4 1.4-7.1 7.1-7.1-7.1Z"/></svg>
+    </span>
+  </summary>
+  <ul aria-label="{% include private/ui-message.html key='docside.version' default='Version' %}">
+    {% for version in versions %}
+      <li>{% if version.id == versioning.active_id %}<span class="version-option current" aria-current="page">{{ version.label | escape }}</span>{% else %}<a class="version-option" href="{{ version.base_url | escape }}">{{ version.label | escape }}</a>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</details>
+  {% endif %}
+{% endif %}

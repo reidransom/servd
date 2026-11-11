@@ -1,0 +1,62 @@
+title: Docside
+lang: en
+theme: docside
+url: ""
+baseurl: ""
+favicon_dir: /assets/favicons
+navigation:
+  - label: Guides
+    items:
+      - label: Getting started
+        link: /getting-started/
+      - label: Navigation
+        link: /navigation/
+      - label: Localization
+        link: /localization/
+      - label: Page layouts and heroes
+        link: /pages/
+      - label: Headings and table of contents
+        link: /headings/
+      - label: Deployment
+        link: /deployment/
+      - label: Versioned documentation
+        link: /versioning/
+      - label: Component examples
+        items:
+          - label: Cards and grids
+            link: /cards/
+          - label: Tabs
+            link: /tabs/
+          - label: Badges
+            link: /badges/
+          - label: Steps
+            link: /steps/
+          - label: File trees
+            link: /file-trees/
+          - label: Icons
+            link: /icons/
+          - label: Callouts
+            link: /callouts/
+          - label: Link buttons
+            link: /link-buttons/
+      - label: Reference
+        items:
+          - label: Markdown
+            link: /markdown/
+          - label: Code blocks
+            link: /code/
+          - label: Color modes
+            link: /color-modes/
+  - label: Maintainers
+    items:
+      - label: Developing Docside
+        link: /development/
+      - label: Theme internals
+        link: /internals/
+      - label: Manual inspection of navigation, headings, and code
+        link: /inspection/
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default

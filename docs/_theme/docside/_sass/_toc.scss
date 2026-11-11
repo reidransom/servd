@@ -1,0 +1,167 @@
+/*! Adapted from stock Starlight heading navigation; MIT, Astro contributors. */
+@layer docside {
+  #toc {
+    position: fixed;
+    z-index: 4;
+    top: calc(var(--docside-nav-height) - 1px);
+    inset-inline: var(--docside-content-inline-start) 0;
+    border-top: 1px solid var(--border);
+    background: var(--background);
+  }
+  #toc h2 {
+    display: none;
+  }
+  #toc summary {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    height: var(--docside-mobile-toc-height);
+    border-bottom: 1px solid var(--border);
+    padding: 0.5rem 1rem;
+    font-size: var(--docside-text-xs);
+    cursor: pointer;
+    outline-offset: -3px;
+  }
+  #toc summary::marker,
+  #toc summary::-webkit-details-marker {
+    display: none;
+  }
+  .toc-toggle {
+    display: flex;
+    flex-shrink: 0;
+    gap: 1rem;
+    align-items: center;
+    justify-content: space-between;
+    border-radius: var(--radius-md);
+    padding-block: 0.5rem;
+    padding-inline: 0.75rem 0.5rem;
+    line-height: 1;
+    color: var(--secondary-foreground);
+    background: var(--secondary);
+    user-select: none;
+  }
+  .toc-toggle .caret {
+    display: inline-block;
+    width: 1rem;
+    text-align: center;
+  }
+  #toc details[open] .toc-toggle {
+    color: var(--accent-foreground);
+    background: var(--accent);
+  }
+  .toc-current {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    color: var(--foreground);
+  }
+  #toc ul {
+    margin: -1px 0 0;
+    border: 1px solid var(--border);
+    padding: 0;
+    list-style: none;
+    max-height: calc(85vh - var(--docside-nav-height) - var(--docside-mobile-toc-height));
+    overflow-y: auto;
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-md);
+    overscroll-behavior: contain;
+  }
+  #toc details:not([open]) > ul {
+    display: none;
+  }
+  #toc a {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-block: 0.5rem;
+    padding-inline: calc(1rem + var(--depth) * 1rem) 1rem;
+    border-top: 1px solid var(--muted);
+    color: var(--foreground);
+    font-size: var(--docside-text-sm);
+    line-height: 1.25;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    outline-offset: -3px;
+  }
+  #toc li:first-child a {
+    border-top: 0;
+  }
+  #toc a:hover,
+  #toc a[aria-current='true'] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  :root[data-compact-toc] #toc a[aria-current='true']::after {
+    content: '✓';
+    color: var(--primary);
+  }
+  @media (max-width: 71.999rem) {
+    #toc a {
+      min-height: 44px;
+      align-items: center;
+    }
+    #toc a[aria-current='true']::after {
+      content: '✓';
+      color: var(--primary);
+    }
+  }
+  @media (min-width: 72rem) {
+    :root:not([data-compact-toc]) #toc {
+      inset-inline: auto;
+      top: 0;
+      width: 100%;
+      height: 100vh;
+      border-top: 0;
+      border-inline-start: 1px solid var(--border);
+      padding: calc(var(--docside-nav-height) + 1rem) var(--docside-sidebar-pad-x) 1rem;
+      background: var(--background);
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    :root:not([data-compact-toc]) #toc > h2,
+    :root:not([data-compact-toc]) #toc > details {
+      width: min(
+        calc(var(--docside-sidebar-width) - 2 * var(--docside-sidebar-pad-x)),
+        calc(
+          (
+              100vw - var(--docside-sidebar-width) - 2 * var(--docside-content-pad-x) - 2 *
+                var(--docside-sidebar-pad-x)
+            ) * 0.25
+        )
+      );
+    }
+    :root:not([data-compact-toc]) #toc h2 {
+      display: block;
+      color: var(--foreground);
+      font-size: var(--docside-text-h5);
+      line-height: var(--docside-line-height-headings);
+      margin-bottom: 0.5rem;
+    }
+    :root:not([data-compact-toc]) #toc summary {
+      display: none;
+    }
+    :root:not([data-compact-toc]) #toc ul {
+      margin: 0;
+      border: 0;
+      max-height: none;
+      overflow: visible;
+      box-shadow: none;
+    }
+    :root:not([data-compact-toc]) #toc a {
+      display: block;
+      border: 0;
+      border-radius: var(--radius-md);
+      padding-block: 0.25rem;
+      padding-inline: calc(0.5rem + var(--depth) * 1rem) 0.5rem;
+      color: var(--muted-foreground);
+      font-size: var(--docside-text-xs);
+    }
+    :root:not([data-compact-toc]) #toc a:hover {
+      color: var(--foreground);
+    }
+    :root:not([data-compact-toc]) #toc a[aria-current='true'] {
+      color: var(--accent-foreground);
+    }
+  }
+}

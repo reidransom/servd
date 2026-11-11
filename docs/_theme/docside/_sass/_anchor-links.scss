@@ -1,0 +1,69 @@
+/*! Anchor geometry adapted from stock Starlight; MIT, Astro contributors. */
+@layer docside {
+  /* Nested Markdown opts back in, but component titles and controls do not. */
+  @scope (.sl-markdown-content) to (.not-content, .card, .alert, .btn, .badge, .sl-icon, .docside-tabs, .code-frame, figure.highlight, [role='tab']) {
+    .sl-heading-wrapper {
+      --docside-anchor-icon-size: 0.8275em;
+      --docside-anchor-icon-gap: 0.25em;
+      --docside-anchor-icon-space: calc(var(--docside-anchor-icon-size) + var(--docside-anchor-icon-gap));
+      line-height: var(--docside-line-height-headings);
+    }
+
+    .sl-heading-wrapper:has(> :first-child:is(.sr-only, [hidden])) {
+      display: contents;
+    }
+
+    :not(h1, h2, h3, h4, h5, h6, .sl-heading-wrapper) + .sl-heading-wrapper {
+      margin-top: 1.5em;
+    }
+
+    .level-h1 { font-size: var(--docside-text-h1); }
+    .level-h2 { font-size: var(--docside-text-h2); }
+    .level-h3 { font-size: var(--docside-text-h3); }
+    .level-h4 { font-size: var(--docside-text-h4); }
+    .level-h5 { font-size: var(--docside-text-h5); }
+    .level-h6 { font-size: var(--docside-text-h6); }
+
+    /* Reserve inline space so the anchor cannot wrap away from the final word. */
+    .sl-heading-wrapper > :first-child:not([hidden]) {
+      display: inline;
+      padding-inline-end: var(--docside-anchor-icon-space);
+    }
+
+    .sl-anchor-link {
+      position: relative;
+      display: inline-flex;
+      margin-inline-start: calc(-1 * var(--docside-anchor-icon-size));
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    .sl-heading-wrapper:has(> :first-child:is(.sr-only, [hidden])) > .sl-anchor-link {
+      display: none;
+    }
+
+    .sl-anchor-link::after {
+      content: '';
+      position: absolute;
+      inset: -0.25rem -0.5rem;
+    }
+
+    .sl-anchor-link:focus-visible {
+      outline: 2px solid var(--foreground);
+      outline-offset: 2px;
+    }
+
+    .sl-anchor-icon > svg {
+      display: inline;
+      width: var(--docside-anchor-icon-size);
+      vertical-align: top;
+      transform: translateY(calc((var(--docside-line-height-headings) * 1em - var(--docside-anchor-icon-size)) / 2));
+    }
+
+    @media (hover: hover) {
+      .sl-anchor-link { opacity: 0; }
+      .sl-anchor-link:focus,
+      .sl-heading-wrapper:hover .sl-anchor-link { opacity: 1; }
+    }
+  }
+}

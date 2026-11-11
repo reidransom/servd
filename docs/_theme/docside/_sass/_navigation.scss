@@ -1,0 +1,155 @@
+/*! Adapted from stock Starlight sidebar and mobile menu; MIT, Astro contributors. */
+@layer docside {
+  #site-nav {
+    position: fixed;
+    inset: var(--docside-nav-height) 0 0;
+    margin: 0;
+    border: 0;
+    width: 100%;
+    height: auto;
+    padding: 1rem var(--docside-sidebar-pad-x);
+    color: var(--sidebar-foreground);
+    background: var(--sidebar);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    scrollbar-gutter: stable;
+    z-index: 5;
+  }
+  #site-nav ul {
+    --item-pad: 0.5rem;
+    list-style: none;
+    padding: 0;
+  }
+  #site-nav ul ul li {
+    margin-inline-start: var(--item-pad);
+    border-inline-start: 1px solid var(--border);
+    padding-inline-start: var(--item-pad);
+  }
+  #site-nav > ul > li + li {
+    margin-top: 0.75rem;
+  }
+  #site-nav a {
+    display: block;
+    border-radius: var(--radius-md);
+    text-decoration: none;
+    color: var(--sidebar-foreground);
+    padding: 0.3em var(--item-pad);
+    line-height: 1.4;
+  }
+  #site-nav summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.2em var(--item-pad);
+    line-height: 1.4;
+    cursor: pointer;
+    user-select: none;
+    border-radius: var(--radius-md);
+  }
+  #site-nav summary,
+  #site-nav > ul > li > a {
+    font-weight: 600;
+    color: var(--sidebar-foreground);
+  }
+  #site-nav > ul > li > a,
+  #site-nav summary > span {
+    font-size: var(--docside-text-lg);
+  }
+  #site-nav summary::marker,
+  #site-nav summary::-webkit-details-marker {
+    display: none;
+  }
+  .caret {
+    flex-shrink: 0;
+  }
+  details[open] > summary .caret {
+    transform: rotate(90deg);
+  }
+  #site-nav a:hover,
+  #site-nav summary:hover {
+    background: var(--sidebar-accent);
+    color: var(--sidebar-accent-foreground);
+  }
+  #site-nav a[aria-current='page'] {
+    font-weight: 600;
+    color: var(--sidebar-primary-foreground);
+    background: var(--sidebar-primary);
+  }
+  html[dir='rtl'] details:not([open]) > summary .caret {
+    transform: rotate(180deg);
+  }
+  #menu-toggle {
+    position: fixed;
+    z-index: 10;
+    top: calc((var(--docside-nav-height) - 2.25rem) / 2);
+    inset-inline-end: var(--docside-nav-pad-x);
+  }
+  #menu-toggle::after {
+    content: '';
+    position: absolute;
+    border-radius: inherit;
+    inset: min(0px, calc((2.25rem - 44px) / 2));
+  }
+  #menu-toggle .close-icon {
+    display: none;
+  }
+  body:has(#site-nav:popover-open) {
+    overflow: hidden;
+  }
+  body:has(#site-nav:popover-open) #menu-toggle .open-icon {
+    display: none;
+  }
+  body:has(#site-nav:popover-open) #menu-toggle .close-icon {
+    display: block;
+  }
+  @media (max-width: 49.999rem) {
+    :root {
+      --menu-space: 3rem;
+    }
+  }
+  :root[data-compact-sidebar] {
+    --menu-space: 3rem;
+  }
+  @media (min-width: 50rem) {
+    :root:not([data-compact-sidebar]) #menu-toggle {
+      display: none;
+    }
+    :root:not([data-compact-sidebar]) #site-nav {
+      display: block;
+      width: var(--docside-sidebar-width);
+      inset-inline-end: auto;
+      border-inline-end: 1px solid var(--sidebar-border);
+      background: var(--sidebar);
+    }
+    :root:not([data-compact-sidebar]) #site-nav > ul > li + li {
+      margin-top: 0.5rem;
+    }
+    :root:not([data-compact-sidebar]) #site-nav a {
+      font-size: var(--docside-text-sm);
+    }
+    :root:not([data-compact-sidebar]) #site-nav > ul > li > a,
+    :root:not([data-compact-sidebar]) #site-nav summary > span {
+      font-size: var(--docside-text-base);
+    }
+    :root:not([data-compact-sidebar]) body:has(#site-nav:popover-open) {
+      overflow: auto;
+    }
+  }
+  @media (max-width: 49.999rem), (any-pointer: coarse) {
+    #site-nav li {
+      padding-block: 8px;
+    }
+    #site-nav :is(a, summary) {
+      position: relative;
+    }
+    #site-nav :is(a, summary)::after {
+      content: '';
+      position: absolute;
+      inset-inline: 0;
+      top: 50%;
+      height: max(100%, 44px);
+      transform: translateY(-50%);
+    }
+  }
+}

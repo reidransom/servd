@@ -1,0 +1,269 @@
+/*! Print presentation guided by stock Starlight 39d4e71; MIT, Astro contributors. */
+.print-canonical {
+  display: none;
+}
+
+@media print {
+
+  html {
+    scroll-padding: 0;
+  }
+
+  body {
+    color: var(--foreground);
+    background: var(--background);
+    font-size: 11pt;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  .skip-link,
+  #site-search,
+  #mode-picker,
+  #language-picker,
+  #version-picker,
+  #global-controls,
+  #menu-toggle,
+  #site-nav,
+  #toc-slot,
+  .copy-button,
+  .copy-feedback,
+  .docside-tabs > [role='tablist'],
+  .sl-anchor-link {
+    display: none !important;
+  }
+
+  .site-header {
+    position: static;
+    display: block;
+    height: auto;
+    padding: 0 0 4mm;
+    margin-bottom: 6mm;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    background: transparent;
+  }
+
+  .site-title {
+    color: var(--foreground);
+    font-size: 14pt;
+  }
+
+  .page-frame,
+  .splash-frame {
+    display: block;
+    min-height: 0;
+    padding: 0;
+  }
+
+  .main-pane,
+  [data-has-toc] .main-pane,
+  .splash-pane {
+    width: auto;
+    max-width: none;
+    padding: 0;
+  }
+
+  .content-panel,
+  .content-panel:last-child {
+    padding: 0;
+    border: 0;
+  }
+
+  .content-panel + .content-panel {
+    margin-top: 5mm;
+  }
+
+  .content-container,
+  [data-has-toc] .content-container {
+    max-width: none;
+    margin: 0;
+  }
+
+  h1,
+  .sl-markdown-content :is(h1, h2, h3, h4, h5, h6) {
+    color: var(--foreground);
+    break-after: avoid;
+  }
+
+  .sl-heading-wrapper {
+    break-after: avoid;
+  }
+
+  .sl-markdown-content :is(p, li) {
+    orphans: 3;
+    widows: 3;
+  }
+
+  .print-canonical {
+    display: block;
+    margin: 8mm 0 0;
+    padding-top: 3mm;
+    border-top: 1px solid var(--border);
+    color: var(--muted-foreground);
+    direction: ltr;
+    font-family: var(--font-mono);
+    font-size: 9pt;
+    overflow-wrap: anywhere;
+    unicode-bidi: isolate;
+  }
+
+  #article a[href^='http://']::after,
+  #article a[href^='https://']::after {
+    content: ' (' attr(href) ')';
+    color: var(--muted-foreground);
+    direction: ltr;
+    font-size: 0.85em;
+    overflow-wrap: anywhere;
+    unicode-bidi: isolate;
+  }
+
+  #article code {
+    padding: 0;
+    margin: 0;
+    background: transparent;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  #article pre,
+  #article pre * {
+    color: var(--docside-code-print-text) !important;
+  }
+
+  #article pre {
+    max-width: 100%;
+    overflow: visible;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    break-inside: auto;
+  }
+
+  #article pre code {
+    white-space: inherit;
+    overflow-wrap: inherit;
+    word-break: inherit;
+  }
+
+  #article :is(.code-frame, figure.highlight) {
+    overflow: visible;
+    break-inside: auto;
+    background: transparent;
+  }
+
+  #article .code-line {
+    width: auto;
+    min-width: 0;
+    padding-inline-end: 0;
+  }
+
+  .sl-markdown-content table:not(:where(.not-content *)) {
+    display: table;
+    width: 100%;
+    table-layout: fixed;
+    overflow: visible;
+    break-inside: auto;
+  }
+
+  .sl-markdown-content thead:not(:where(.not-content *)) {
+    display: table-header-group;
+  }
+
+  .sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .sl-markdown-content tr:not(:where(.not-content *)) {
+    break-inside: avoid;
+  }
+
+  .sl-markdown-content :is(img, picture, video, canvas, svg):not(:where(.not-content *)) {
+    max-width: 100%;
+    height: auto;
+    break-inside: avoid;
+  }
+
+  #article details:not([open]) > :not(summary) {
+    display: block !important;
+  }
+
+  #article details::details-content {
+    content-visibility: visible !important;
+    block-size: auto;
+    opacity: 1;
+    transition: none;
+  }
+
+  @layer docside {
+    .docside-tabs {
+      display: block;
+    }
+  }
+
+  /* Basecoat's base-layer hidden rule is important; override in that layer. */
+  @layer base {
+    .docside-tabs .tab-item-label[hidden],
+    .docside-tabs .tab-panel[hidden] {
+      display: block !important;
+    }
+  }
+
+  #article summary {
+    display: block;
+    list-style: none;
+    pointer-events: none;
+  }
+
+  #article summary::marker,
+  #article summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .docside-tabs > .tab-item + .tab-item,
+  .docside-tabs > .tab-panel + .tab-item-label {
+    margin-top: 5mm;
+  }
+
+  .file-tree,
+  .alert,
+  .card,
+  .badge,
+  .docside-action[data-variant='primary'] {
+    color: var(--foreground);
+    background: transparent;
+  }
+
+  .file-tree {
+    overflow: visible;
+    contain: none;
+    overflow-wrap: anywhere;
+    break-inside: auto;
+  }
+
+  .card-grid,
+  .card-grid.stagger {
+    display: block;
+    padding-bottom: 0;
+  }
+
+  .card-grid.stagger > :nth-child(2n) {
+    transform: none;
+  }
+
+  .card-grid > .card + .card {
+    margin-top: 5mm;
+    break-inside: auto;
+  }
+
+  .badge {
+    border-color: var(--muted-foreground);
+  }
+}

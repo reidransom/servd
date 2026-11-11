@@ -1,0 +1,4 @@
+[
+  { "id": "dark", "label": "Dark", "scheme": "dark", "palette": "dark.json" },
+  { "id": "light", "label": "Light", "scheme": "light", "palette": null }
+]
