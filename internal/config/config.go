@@ -409,10 +409,10 @@ func (s Settings) Validate() error {
 		}
 	case CaddyEngine:
 		if !s.Hostnames.HTTPS {
-			return errors.New("Caddy requires hostnames.https = true")
+			return errors.New("the Caddy engine requires hostnames.https = true")
 		}
 		if s.Hostnames.HTTPPort == s.Hostnames.HTTPSPort {
-			return errors.New("Caddy HTTP and HTTPS ports must be distinct")
+			return errors.New("the Caddy HTTP and HTTPS ports must be distinct")
 		}
 	default:
 		return fmt.Errorf("proxy.engine must be native or caddy, got %q", s.Proxy.Engine)

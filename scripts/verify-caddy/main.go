@@ -510,7 +510,7 @@ func (v *verifier) identity() {
 	client := &http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: time.Second}
 	r, err := client.Get("http://" + e.Proxy.Caddy.AdminAddress + "/config/")
 	check(err, "private admin origin test")
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 	ensure(r.StatusCode == 403, "admin accepted missing Origin: %d", r.StatusCode)
 }
 func (v *verifier) stopped() {
@@ -556,7 +556,7 @@ func (v *verifier) request(sni, host string, secure bool, path string) (int, str
 		conn, err = net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(v.currentPort(false))), time.Second)
 	}
 	check(err, "dial %s", sni)
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	check(conn.SetDeadline(time.Now().Add(3*time.Second)), "request deadline")
 	port := v.currentPort(secure)
 	req, err := http.NewRequest("GET", "http://"+net.JoinHostPort(host, strconv.Itoa(port))+path, nil)
@@ -566,7 +566,7 @@ func (v *verifier) request(sni, host string, secure bool, path string) (int, str
 	check(req.Write(conn), "write request")
 	res, err := http.ReadResponse(bufio.NewReader(conn), req)
 	check(err, "read response %s/%s", sni, host)
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	body, err := io.ReadAll(res.Body)
 	check(err, "response body")
 	return res.StatusCode, string(body), res.Header
@@ -593,7 +593,7 @@ func (v *verifier) observed(sni, host string, secure bool, site config.Site, spo
 func (v *verifier) certificate(name string) {
 	conn, err := v.tlsDial(name)
 	check(err, "verified certificate %s", name)
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	cs := conn.ConnectionState()
 	ensure(len(cs.VerifiedChains) > 0 && len(cs.PeerCertificates) > 0, "TLS not verified")
 	leaf := cs.PeerCertificates[0]
@@ -603,7 +603,7 @@ func (v *verifier) direct(site config.Site) {
 	client := &http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: time.Second}
 	r, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/", site.Port))
 	check(err, "direct backend")
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 	var o observation
 	check(json.NewDecoder(r.Body).Decode(&o), "direct backend body")
 	ensure(o.Marker == site.Slug, "direct backend changed")
@@ -803,7 +803,7 @@ func serveWebSocket(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
 	sum := sha1.Sum([]byte(r.Header.Get("Sec-WebSocket-Key") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
 	_, _ = fmt.Fprintf(rw, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n", base64.StdEncoding.EncodeToString(sum[:]))
@@ -863,7 +863,7 @@ func readFrame(r *bufio.Reader, masked bool) ([]byte, error) {
 func (v *verifier) websocket(host string) {
 	conn, err := v.tlsDial(host)
 	check(err, "WebSocket verified TLS")
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
 	authority := net.JoinHostPort(host, strconv.Itoa(v.settings.Hostnames.HTTPSPort))
 	key := base64.StdEncoding.EncodeToString([]byte("servd-websocket!!"))

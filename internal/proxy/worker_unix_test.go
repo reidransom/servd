@@ -157,7 +157,7 @@ func TestNativeWorkerRetainsLaunchSettingsAndBackendOnStop(t *testing.T) {
 				t.Fatal(err)
 			}
 			body, err := io.ReadAll(response.Body)
-			response.Body.Close()
+			_ = response.Body.Close()
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -199,7 +199,7 @@ func TestNativeWorkerRetainsLaunchSettingsAndBackendOnStop(t *testing.T) {
 	if err != nil {
 		t.Fatalf("proxy stop stopped backend: %v", err)
 	}
-	response.Body.Close()
+	_ = response.Body.Close()
 }
 
 func TestStopRejectsRecycledProxyPID(t *testing.T) {

@@ -187,7 +187,7 @@ func TestCaddyAcceptingRequiresBothPublicListeners(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer httpListener.Close()
+	defer func() { _ = httpListener.Close() }()
 	httpsListener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -206,7 +206,7 @@ func TestCaddyAcceptingRequiresBothPublicListeners(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reservation.Close()
+	defer func() { _ = reservation.Close() }()
 	_, text, _ := net.SplitHostPort(reservation.Addr().String())
 	port, _ := strconv.Atoi(text)
 	if port < 1024 || port == settings.Hostnames.HTTPPort || port == settings.Hostnames.HTTPSPort {
@@ -378,14 +378,16 @@ func TestCaddyPublicListenerConflictReleasesProbes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer occupied.Close()
+			defer func() { _ = occupied.Close() }()
 			free, err := net.Listen("tcp", "127.0.0.1:0")
 			if err != nil {
 				t.Fatal(err)
 			}
 			address := free.Addr().String()
 			freePort := free.Addr().(*net.TCPAddr).Port
-			free.Close()
+			if err := free.Close(); err != nil {
+				t.Fatal(err)
+			}
 			settings := caddySettings()
 			settings.Hostnames.HTTPPort = occupied.Addr().(*net.TCPAddr).Port
 			settings.Hostnames.HTTPSPort = freePort
@@ -399,8 +401,12 @@ func TestCaddyPublicListenerConflictReleasesProbes(t *testing.T) {
 			if err != nil {
 				t.Fatalf("failed preflight leaked another listener: %v", err)
 			}
-			probe.Close()
-			occupied.Close()
+			if err := probe.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := occupied.Close(); err != nil {
+				t.Fatal(err)
+			}
 			if err := checkCaddyPublicListeners(settings); err != nil {
 				t.Fatalf("retry after releasing conflict: %v", err)
 			}

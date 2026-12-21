@@ -167,10 +167,10 @@ func caddyNotFoundRoute() caddyObject {
 func validateCaddyEndpoints(settings config.Settings, options CaddyConfigOptions) error {
 	httpPort := settings.Hostnames.HTTPPort
 	if httpPort < 1 || httpPort > 65535 || options.HTTPSPort < 1 || options.HTTPSPort > 65535 {
-		return fmt.Errorf("Caddy HTTP and HTTPS ports must be between 1 and 65535")
+		return fmt.Errorf("the Caddy HTTP and HTTPS ports must be between 1 and 65535")
 	}
 	if httpPort == options.HTTPSPort {
-		return fmt.Errorf("Caddy HTTP and HTTPS ports must be distinct")
+		return fmt.Errorf("the Caddy HTTP and HTTPS ports must be distinct")
 	}
 	if settings.BindHost != "" {
 		if _, err := netip.ParseAddr(settings.BindHost); err != nil {
@@ -182,13 +182,13 @@ func validateCaddyEndpoints(settings config.Settings, options CaddyConfigOptions
 	host, port, err := net.SplitHostPort(options.AdminAddress)
 	adminPort, portErr := strconv.Atoi(port)
 	if err != nil || host != "127.0.0.1" || portErr != nil || adminPort < 1024 || adminPort > 65535 || strconv.Itoa(adminPort) != port {
-		return fmt.Errorf("Caddy admin address must be numeric 127.0.0.1 with a high port")
+		return fmt.Errorf("the Caddy admin address must be numeric 127.0.0.1 with a high port")
 	}
 	if adminPort == httpPort || adminPort == options.HTTPSPort {
-		return fmt.Errorf("Caddy admin port must be distinct from public listener ports")
+		return fmt.Errorf("the Caddy admin port must be distinct from public listener ports")
 	}
 	if !filepath.IsAbs(options.StorageRoot) {
-		return fmt.Errorf("Caddy storage root must be an absolute persistent data path")
+		return fmt.Errorf("the Caddy storage root must be an absolute persistent data path")
 	}
 	return nil
 }

@@ -79,9 +79,10 @@ func TestPublicURLsUseEngineServingEndpoint(t *testing.T) {
 			s.Hostnames.EnableMDNS = true
 			s.Hostnames.TLDsFallback = []string{"local", "localhost", "example.test", "localhost"}
 			suffix := "/"
-			if tc.name == "native custom" {
+			switch tc.name {
+			case "native custom":
 				suffix = ":18080/"
-			} else if tc.name == "caddy custom" {
+			case "caddy custom":
 				suffix = ":18443/"
 			}
 			site := Site{Slug: "app", HostPrefix: "auth", Port: 4001}

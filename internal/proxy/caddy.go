@@ -125,7 +125,7 @@ func prepareCaddyLaunch(settings config.Settings) (string, error) {
 	}
 	executable, err := exec.LookPath("caddy")
 	if err != nil {
-		return "", fmt.Errorf("Caddy engine requires a separately installed caddy executable on PATH: %w", err)
+		return "", fmt.Errorf("the Caddy engine requires a separately installed caddy executable on PATH: %w", err)
 	}
 	executable, err = filepath.Abs(executable)
 	if err != nil {
@@ -221,7 +221,7 @@ func (c *caddyController) validate(ctx context.Context, candidate []byte) error 
 		log.Printf("caddy validate: %s", bytes.TrimSpace(output))
 	}
 	if err != nil {
-		return fmt.Errorf("Caddy configuration validation failed: %w: %s", err, bytes.TrimSpace(output))
+		return fmt.Errorf("failed to validate the Caddy configuration: %w: %s", err, bytes.TrimSpace(output))
 	}
 	return nil
 }
@@ -238,7 +238,7 @@ func checkCaddyPublicListeners(settings config.Settings) error {
 			if isPermissionError(err) {
 				continue
 			}
-			return fmt.Errorf("Caddy public listener :%d unavailable: %w", port, err)
+			return fmt.Errorf("the Caddy public listener on port %d is unavailable: %w", port, err)
 		}
 		_ = listener.Close()
 	}
@@ -302,7 +302,7 @@ func startCaddyController(ctx context.Context, launch caddyLaunch, childStarted 
 		}
 	}()
 	if err := c.waitReady(ctx, registry.Sites, candidate); err != nil {
-		return nil, fmt.Errorf("Caddy HTTPS startup failed (HTTP :%d, HTTPS :%d; see %s): %w\n%s", launch.Settings.Hostnames.HTTPPort, launch.Settings.Hostnames.HTTPSPort, logFile.Name(), err, controllerDiagnostics())
+		return nil, fmt.Errorf("failed to start Caddy HTTPS (HTTP :%d, HTTPS :%d; see %s): %w\n%s", launch.Settings.Hostnames.HTTPPort, launch.Settings.Hostnames.HTTPSPort, logFile.Name(), err, controllerDiagnostics())
 	}
 	// Reuse only mDNS publication, never the native data-plane server.
 	c.mdns = &Server{settings: launch.Settings}
@@ -341,13 +341,13 @@ func caddyAdmin(ctx context.Context, child state.CaddyRuntime, method, path stri
 	if err != nil {
 		return nil, err
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(response.Body, 16<<20))
 	if err != nil {
 		return nil, err
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, fmt.Errorf("Caddy admin %s: %s: %s", path, response.Status, bytes.TrimSpace(data))
+		return nil, fmt.Errorf("request to Caddy admin %s failed: %s: %s", path, response.Status, bytes.TrimSpace(data))
 	}
 	return data, nil
 }
@@ -466,12 +466,12 @@ func (c *caddyController) apply(ctx context.Context, sites []config.Site) error 
 	}
 	rollback := func(cause error) error {
 		if _, err := caddyAdmin(ctx, c.child, http.MethodPost, "/load", c.applied); err != nil {
-			return fmt.Errorf("Caddy update failed: %v; degraded serving: rollback failed: %w", cause, err)
+			return fmt.Errorf("the Caddy update failed: %v; degraded serving: rollback failed: %w", cause, err)
 		}
 		if err := c.waitReady(ctx, c.appliedSites, c.applied); err != nil {
-			return fmt.Errorf("Caddy update failed: %v; degraded serving: rollback readiness failed: %w", cause, err)
+			return fmt.Errorf("the Caddy update failed: %v; degraded serving: rollback readiness failed: %w", cause, err)
 		}
-		return fmt.Errorf("Caddy update failed; restored previous configuration: %w", cause)
+		return fmt.Errorf("the Caddy update failed; restored previous configuration: %w", cause)
 	}
 	if _, err := caddyAdmin(ctx, c.child, http.MethodPost, "/load", candidate); err != nil {
 		return rollback(err)

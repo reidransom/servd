@@ -222,7 +222,7 @@ func TestStoppedProxyIsNotAcceptingUnownedListener(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 	settings := config.DefaultSettings()
 	settings.Hostnames.HTTPPort = listener.Addr().(*net.TCPAddr).Port
 	for _, st := range []*state.State{

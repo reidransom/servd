@@ -142,7 +142,7 @@ func startCaddyBackground(settings config.Settings) (StartResult, error) {
 	for {
 		select {
 		case <-timer.C:
-			return StartResult{}, fmt.Errorf("Caddy controller did not become ready (see %s)", file.Name())
+			return StartResult{}, fmt.Errorf("the Caddy controller did not become ready (see %s)", file.Name())
 		case message := <-messages:
 			if message.Child != nil {
 				child = message.Child
@@ -157,7 +157,7 @@ func startCaddyBackground(settings config.Settings) (StartResult, error) {
 				}
 				entry, ok := st.Get(Slug)
 				if !ok || entry.PID != command.Process.Pid || entry.Identity != identity || !state.EntryAlive(entry) {
-					return StartResult{}, fmt.Errorf("Caddy controller lost ownership before startup completed")
+					return StartResult{}, fmt.Errorf("the Caddy controller lost ownership before startup completed")
 				}
 				failed = false
 				go func() { _ = command.Wait() }()
