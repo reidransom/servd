@@ -125,17 +125,33 @@ func newWhichCmd() *cobra.Command {
 }
 
 func newStatusCmd() *cobra.Command {
-	var jsonOut bool
+	var jsonOut, single bool
 	c := &cobra.Command{
 		Use:     "status [slug|path]",
 		Aliases: []string{"ls"},
 		Short:   "List sites with their port, URL, and live status",
 		Long:    "Show site status by slug or registered root directory path. Slugs take precedence over directory names. Without a target, " + cwdConfigHelp + "; otherwise list all sites.",
-		Args:    cobra.MaximumNArgs(1),
+		Args: func(cmd *cobra.Command, args []string) error {
+			if single && !jsonOut {
+				return fmt.Errorf("--single requires --json")
+			}
+			return cobra.MaximumNArgs(1)(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			settings, reg, st, err := app.Load()
 			if err != nil {
 				return err
+			}
+			effective := proxy.EffectiveSettings(settings, st)
+			if single {
+				site, cwd, err := singleTarget(reg, args)
+				if err != nil {
+					return err
+				}
+				if site == nil {
+					return printJSONTo(cmd.OutOrStdout(), singleSiteInfo{Path: cwd, Status: "unregistered"})
+				}
+				return printJSONTo(cmd.OutOrStdout(), newSingleSiteInfo(effective, *site, st))
 			}
 			args, err = defaultSiteArgs(reg, args)
 			if err != nil {
@@ -145,7 +161,6 @@ func newStatusCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			effective := proxy.EffectiveSettings(settings, st)
 			if jsonOut {
 				infos := make([]siteInfo, 0, len(sites))
 				for _, s := range sites {
@@ -188,6 +203,7 @@ func newStatusCmd() *cobra.Command {
 		},
 	}
 	c.Flags().BoolVar(&jsonOut, "json", false, "emit machine-readable JSON (proxy + sites)")
+	c.Flags().BoolVar(&single, "single", false, "emit one site as a JSON object (requires --json)")
 	return c
 }
 func statusSites(reg *config.Registry, args []string) ([]config.Site, error) {

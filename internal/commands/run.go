@@ -21,13 +21,19 @@ import (
 )
 
 func newUpCmd() *cobra.Command {
-	var all, ensure, wait, jsonOut bool
+	var all, ensure, wait, jsonOut, single bool
 	var timeout time.Duration
 	c := &cobra.Command{
 		Use:   "up [slug|path...]",
 		Short: "Start one or more sites (use --all for every site)",
 		Long:  "Start one or more sites by slug or registered root directory path. Slugs take precedence over directory names. Without targets, " + cwdConfigHelp + ". Use --all for every site. With --ensure, the target is a directory and defaults to the current directory.",
 		Args: func(cmd *cobra.Command, args []string) error {
+			if single && !jsonOut {
+				return fmt.Errorf("--single requires --json")
+			}
+			if single && (all || len(args) > 1) {
+				return fmt.Errorf("--single accepts at most one target and cannot be used with --all")
+			}
 			if ensure && (all || len(args) > 1) {
 				return fmt.Errorf("--ensure accepts at most one directory and cannot be used with --all")
 			}
@@ -42,7 +48,19 @@ func newUpCmd() *cobra.Command {
 			if ensure {
 				var site config.Site
 				site, err = ensureSite(reg, settings, args)
+				if single && err != nil && site.Path != "" {
+					return printSingleUp(cmd.OutOrStdout(), singleSiteInfo{Path: site.Path}, err)
+				}
 				sites = []config.Site{site}
+			} else if single {
+				site, cwd, err := singleTarget(reg, args)
+				if err != nil {
+					return err
+				}
+				if site == nil {
+					return fmt.Errorf("current directory %q is not registered (use --ensure to register it)", cwd)
+				}
+				sites = []config.Site{*site}
 			} else {
 				sites, err = selectSites(reg, args, all)
 			}
@@ -69,10 +87,13 @@ func newUpCmd() *cobra.Command {
 				if lerr != nil {
 					return lerr
 				}
+				effective := proxy.EffectiveSettings(settings, st)
+				if single {
+					return printSingleUp(cmd.OutOrStdout(), newSingleSiteInfo(effective, s, st), err)
+				}
 				if entry, ok := st.Get(s.Slug); ok {
 					s.Port = entry.Port
 				}
-				effective := proxy.EffectiveSettings(settings, st)
 				if jsonOut {
 					r := upResult{siteInfo: newSiteInfo(effective, s, st)}
 					if err != nil {
@@ -94,7 +115,7 @@ func newUpCmd() *cobra.Command {
 				}
 			}
 			if jsonOut {
-				if err := printJSON(results); err != nil {
+				if err := printJSONTo(cmd.OutOrStdout(), results); err != nil {
 					return err
 				}
 			}
@@ -109,7 +130,21 @@ func newUpCmd() *cobra.Command {
 	c.Flags().BoolVar(&wait, "wait", false, "block until each server accepts connections (exit non-zero on failure)")
 	c.Flags().DurationVar(&timeout, "timeout", 30*time.Second, "per-site readiness timeout (with --wait)")
 	c.Flags().BoolVar(&jsonOut, "json", false, "emit machine-readable JSON results")
+	c.Flags().BoolVar(&single, "single", false, "emit one site as a JSON object (requires --json)")
 	return c
+}
+
+func printSingleUp(w io.Writer, info singleSiteInfo, startErr error) error {
+	if startErr != nil {
+		info.Running = false
+		info.URL = ""
+		info.Status = supervisor.Error.String()
+		info.Error = startErr.Error()
+	}
+	if err := printJSONTo(w, info); err != nil {
+		return err
+	}
+	return startErr
 }
 
 // ensureSite resolves a directory, never a slug, and only registers configured projects.
@@ -129,7 +164,7 @@ func ensureSite(reg *config.Registry, settings config.Settings, args []string) (
 	if existing == nil || len(args) == 0 {
 		configured, err := launcher.HasProjectConfig(dir)
 		if err != nil {
-			return config.Site{}, err
+			return config.Site{Path: dir}, err
 		}
 		if !configured {
 			return config.Site{}, fmt.Errorf("--ensure requires %q to contain .servd.toml or a [servd] table in project.toml", dir)
@@ -158,7 +193,11 @@ func ensureSite(reg *config.Registry, settings config.Settings, args []string) (
 	if errors.Is(err, alreadyRegistered) {
 		return site, nil
 	}
-	return site, err
+	if err != nil {
+		// The target is known even when its launch command fails validation.
+		return config.Site{Path: dir}, err
+	}
+	return site, nil
 }
 
 func startUpSite(site config.Site, settings config.Settings, ensure bool) error {

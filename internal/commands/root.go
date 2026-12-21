@@ -122,25 +122,44 @@ func defaultSiteArgs(reg *config.Registry, args []string) ([]string, error) {
 	if len(args) > 0 {
 		return args, nil
 	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		return nil, fmt.Errorf("get current directory: %w", err)
-	}
-	configured, err := launcher.HasProjectConfig(cwd)
-	if err != nil {
-		return nil, fmt.Errorf("check current directory configuration: %w", err)
-	}
-	if !configured {
-		return args, nil
-	}
-	site, err := findSiteByDirectory(reg, cwd)
-	if err != nil {
-		return nil, err
+	site, cwd, err := currentProject(reg)
+	if err != nil || cwd == "" {
+		return args, err
 	}
 	if site == nil {
 		return nil, fmt.Errorf("current directory %q is not registered (run `servd add .`)", cwd)
 	}
 	return []string{site.Slug}, nil
+}
+
+// currentProject returns the registration and path of the configured directory, if any.
+func currentProject(reg *config.Registry) (*config.Site, string, error) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return nil, "", fmt.Errorf("get current directory: %w", err)
+	}
+	configured, err := launcher.HasProjectConfig(cwd)
+	if err != nil {
+		return nil, cwd, fmt.Errorf("check current directory configuration: %w", err)
+	}
+	if !configured {
+		return nil, "", nil
+	}
+	site, err := findSiteByDirectory(reg, cwd)
+	return site, cwd, err
+}
+
+// singleTarget returns a nil site only for an unregistered configured directory.
+func singleTarget(reg *config.Registry, args []string) (*config.Site, string, error) {
+	if len(args) != 0 {
+		site, err := resolveSiteTarget(reg, args[0])
+		return site, "", err
+	}
+	site, cwd, err := currentProject(reg)
+	if err == nil && cwd == "" {
+		err = fmt.Errorf("--single requires a target or a configured directory (.servd.toml or [servd] in project.toml)")
+	}
+	return site, cwd, err
 }
 
 // findSiteByDirectory prefers an exact registered path, then a canonical

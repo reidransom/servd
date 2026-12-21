@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"time"
 
 	"github.com/reidransom/servd/internal/config"
@@ -28,6 +27,24 @@ type siteInfo struct {
 	PID           int        `json:"pid,omitempty"`
 	Cmd           string     `json:"cmd,omitempty"` // command the live process was started with
 	Log           string     `json:"log"`
+	StartedAt     *time.Time `json:"started_at,omitempty"`
+	UptimeSeconds int        `json:"uptime_seconds,omitempty"`
+}
+
+// singleSiteInfo exposes a usable URL only while the backend is ready.
+type singleSiteInfo struct {
+	Running       bool       `json:"running"`
+	URL           string     `json:"url,omitempty"`
+	Slug          string     `json:"slug,omitempty"`
+	Path          string     `json:"path"`
+	Port          int        `json:"port,omitempty"`
+	ProxyURL      string     `json:"proxy_url,omitempty"`
+	DirectURL     string     `json:"direct_url,omitempty"`
+	Status        string     `json:"status"`
+	Error         string     `json:"error,omitempty"`
+	PID           int        `json:"pid,omitempty"`
+	Cmd           string     `json:"cmd,omitempty"`
+	Log           string     `json:"log,omitempty"`
 	StartedAt     *time.Time `json:"started_at,omitempty"`
 	UptimeSeconds int        `json:"uptime_seconds,omitempty"`
 }
@@ -77,6 +94,36 @@ func newSiteInfo(settings config.Settings, s config.Site, st *state.State) siteI
 	return info
 }
 
+func newSingleSiteInfo(settings config.Settings, s config.Site, st *state.State) singleSiteInfo {
+	// The running process may still use a different port than the registry.
+	if entry, ok := st.Get(s.Slug); ok && state.EntryAlive(entry) {
+		s.Port = entry.Port
+	}
+	site := newSiteInfo(settings, s, st)
+	info := singleSiteInfo{
+		Running:       site.Status == supervisor.Running.String(),
+		Slug:          site.Slug,
+		Path:          site.Path,
+		Port:          site.Port,
+		ProxyURL:      site.URL,
+		DirectURL:     site.DirectURL,
+		Status:        site.Status,
+		Error:         site.Error,
+		PID:           site.PID,
+		Cmd:           site.Cmd,
+		Log:           site.Log,
+		StartedAt:     site.StartedAt,
+		UptimeSeconds: site.UptimeSeconds,
+	}
+	if info.Running {
+		info.URL = info.DirectURL
+		if p := newProxyInfo(settings, st); p.Running && p.Accepting {
+			info.URL = info.ProxyURL
+		}
+	}
+	return info
+}
+
 func newProxyInfo(settings config.Settings, st *state.State) proxyInfo {
 	running, pid := proxy.Running(st)
 	info := proxyInfo{
@@ -97,11 +144,6 @@ func newProxyInfo(settings config.Settings, st *state.State) proxyInfo {
 		info.HTTPSPort = settings.Hostnames.HTTPSPort
 	}
 	return info
-}
-
-// printJSON writes v to stdout, indented, with a trailing newline.
-func printJSON(v any) error {
-	return printJSONTo(os.Stdout, v)
 }
 
 func printJSONTo(w io.Writer, v any) error {
