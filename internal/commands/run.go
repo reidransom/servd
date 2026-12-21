@@ -21,7 +21,7 @@ func newUpCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "up [slug|path...]",
 		Short: "Start one or more sites (use --all for every site)",
-		Long:  "Start one or more sites by slug or registered root directory path. Slugs take precedence over directory names. Without targets, use the registered current directory if it contains .servd.toml. Use --all for every site.",
+		Long:  "Start one or more sites by slug or registered root directory path. Slugs take precedence over directory names. Without targets, " + cwdConfigHelp + ". Use --all for every site.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			settings, reg, _, err := app.Load()
 			if err != nil {
@@ -98,7 +98,7 @@ func newDownCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "down [slug|path...]",
 		Short: "Stop one or more sites (use --all for every site)",
-		Long:  "Stop one or more sites by slug or registered root directory path. Slugs take precedence over directory names. Without targets, use the registered current directory if it contains .servd.toml. Use --all for every site.",
+		Long:  "Stop one or more sites by slug or registered root directory path. Slugs take precedence over directory names. Without targets, " + cwdConfigHelp + ". Use --all for every site.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			_, reg, _, err := app.Load()
 			if err != nil {
@@ -132,7 +132,7 @@ func newRestartCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "restart [slug|path...]",
 		Short: "Restart one or more sites",
-		Long:  "Restart one or more sites by slug or registered root directory path. Slugs take precedence over directory names. Without targets, use the registered current directory if it contains .servd.toml. Use --all for every site.",
+		Long:  "Restart one or more sites by slug or registered root directory path. Slugs take precedence over directory names. Without targets, " + cwdConfigHelp + ". Use --all for every site.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			settings, err := config.LoadSettings()
 			if err != nil {
@@ -177,7 +177,7 @@ func newLogsCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "logs [slug|path]",
 		Short: "Show a site's server output",
-		Long:  "Show a site's server output by slug or registered root directory path. Slugs take precedence over directory names. Without a target, use the registered current directory if it contains .servd.toml.",
+		Long:  "Show a site's server output by slug or registered root directory path. Slugs take precedence over directory names. Without a target, " + cwdConfigHelp + ".",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			_, reg, _, err := app.Load()
@@ -261,7 +261,7 @@ func newLinkCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "link [slug|path]",
 		Short: "Print a site's primary URL to stdout",
-		Long:  "Print a site's primary URL to stdout by slug or registered root directory path. Slugs take precedence over directory names. Without a target, use the registered current directory if it contains .servd.toml.",
+		Long:  "Print a site's primary URL to stdout by slug or registered root directory path. Slugs take precedence over directory names. Without a target, " + cwdConfigHelp + ".",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			url, err := selectedSiteURL(cmd, args)
@@ -278,7 +278,7 @@ func newCopyCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "copy [slug|path]",
 		Short: "Copy a site's primary URL to the clipboard",
-		Long:  "Copy a site's primary URL to the clipboard by slug or registered root directory path. Slugs take precedence over directory names. Without a target, use the registered current directory if it contains .servd.toml.",
+		Long:  "Copy a site's primary URL to the clipboard by slug or registered root directory path. Slugs take precedence over directory names. Without a target, " + cwdConfigHelp + ".",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			url, err := selectedSiteURL(cmd, args)
@@ -294,7 +294,7 @@ func newOpenCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "open [slug|path]",
 		Short: "Open a site's primary URL in the browser",
-		Long:  "Open a site's primary URL in the browser by slug or registered root directory path. Slugs take precedence over directory names. Without a target, use the registered current directory if it contains .servd.toml.",
+		Long:  "Open a site's primary URL in the browser by slug or registered root directory path. Slugs take precedence over directory names. Without a target, " + cwdConfigHelp + ".",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			url, err := selectedSiteURL(cmd, args)

@@ -46,6 +46,73 @@ func TestResolveRepositoryCommand(t *testing.T) {
 	}
 }
 
+func TestResolveSharedProjectCommand(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "project.toml", `
+[takeoff.default]
+cmd = "ignore"
+[servd]
+cmd = "serve -H {host} -P {port}"
+[cdnware]
+cmd = "also ignore"
+`)
+	res, err := Resolve(config.Site{Slug: "x", Path: dir, Port: 4001}, testSettings())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Source != "project.toml" || res.Cmd != "serve -H 127.0.0.1 -P 4001" {
+		t.Fatalf("unexpected shared project command: %+v", res)
+	}
+}
+
+func TestUnrelatedProjectTablesDoNotConfigureServd(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "project.toml", "cmd = 'ignore'\n[takeoff.servd]\ncmd = 'ignore'")
+	if _, _, found, err := readProjectCmd(dir); found || err != nil {
+		t.Fatalf("readProjectCmd found = %v, err = %v", found, err)
+	}
+	writeFile(t, dir, ".servd.toml", `cmd = "serve"`)
+	cmd, source, found, err := readProjectCmd(dir)
+	if err != nil || !found || cmd != "serve" || source != ".servd.toml" {
+		t.Fatalf("readProjectCmd = %q, %q, %v, %v", cmd, source, found, err)
+	}
+}
+
+func TestResolveSharedProjectCommandErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name, content, want string
+	}{
+		{"non-table", `servd = "serve"`, "[servd] must be a table"},
+		{"array of tables", "[[servd]]\ncmd = 'serve'", "[servd] must be a table"},
+		{"missing cmd", "cmd = 'ignore'\n[servd]", "has no cmd"},
+		{"non-string", "[servd]\ncmd = 42", "non-string cmd"},
+		{"blank cmd", "[servd]\ncmd = '  '", "blank cmd"},
+		{"malformed", "[servd", "invalid repository command file"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFile(t, dir, "project.toml", tc.content)
+			_, err := Resolve(config.Site{Slug: "x", Path: dir}, testSettings())
+			if err == nil || !strings.Contains(err.Error(), "project.toml") || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("resolution error = %v, want project.toml and %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestConflictingProjectCommands(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, ".servd.toml", `cmd = "standalone"`)
+	writeFile(t, dir, "project.toml", "[servd]\ncmd = 'shared'")
+	const want = "both .servd.toml and project.toml [servd] exist"
+	if _, err := HasProjectConfig(dir); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("discovery error = %v, want %q", err, want)
+	}
+	if _, err := Resolve(config.Site{Slug: "x", Path: dir}, testSettings()); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("resolution error = %v, want %q", err, want)
+	}
+}
+
 func TestResolveWhitespaceSiteCommandUsesRepositoryCommand(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, ".servd.toml", `cmd = "from-project"`)

@@ -147,6 +147,28 @@ func TestCurrentDirectoryTargetingBoundaries(t *testing.T) {
 	}
 }
 
+func TestSharedProjectCurrentDirectory(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	reg := &config.Registry{Sites: []config.Site{{Slug: "custom", Path: dir}}}
+	path := filepath.Join(dir, "project.toml")
+	if err := os.WriteFile(path, []byte("[cdnware]\ncmd = 'ignored'"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if args, err := defaultSiteArgs(reg, nil); err != nil || len(args) != 0 {
+		t.Fatalf("unrelated project.toml selected %v, err = %v", args, err)
+	}
+	if err := os.WriteFile(path, []byte("[servd]\ncmd = 'serve'"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if args, err := defaultSiteArgs(reg, nil); err != nil || len(args) != 1 || args[0] != "custom" {
+		t.Fatalf("configured project selected %v, err = %v", args, err)
+	}
+	if _, err := defaultSiteArgs(&config.Registry{}, nil); err == nil || !strings.Contains(err.Error(), "not registered") {
+		t.Fatalf("unregistered project error = %v", err)
+	}
+}
+
 func TestFindSiteByDirectoryPrefersCanonicalRegistration(t *testing.T) {
 	directory := t.TempDir()
 	canonical, err := filepath.EvalSymlinks(directory)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/reidransom/servd/internal/buildinfo"
 	"github.com/reidransom/servd/internal/config"
+	"github.com/reidransom/servd/internal/launcher"
 	"github.com/reidransom/servd/internal/tui"
 	"github.com/spf13/cobra"
 )
@@ -113,7 +114,9 @@ func resolveSiteTarget(reg *config.Registry, target string) (*config.Site, error
 	return site, nil
 }
 
-// defaultSiteArgs targets the registered cwd only when it contains .servd.toml.
+const cwdConfigHelp = "use the registered current directory if it contains .servd.toml or a [servd] table in project.toml"
+
+// defaultSiteArgs targets the registered cwd only when it has a repository config.
 // Explicit targets bypass current-directory inference.
 func defaultSiteArgs(reg *config.Registry, args []string) ([]string, error) {
 	if len(args) > 0 {
@@ -123,10 +126,12 @@ func defaultSiteArgs(reg *config.Registry, args []string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get current directory: %w", err)
 	}
-	if _, err := os.Stat(filepath.Join(cwd, ".servd.toml")); os.IsNotExist(err) {
-		return args, nil
-	} else if err != nil {
+	configured, err := launcher.HasProjectConfig(cwd)
+	if err != nil {
 		return nil, fmt.Errorf("check current directory configuration: %w", err)
+	}
+	if !configured {
+		return args, nil
 	}
 	site, err := findSiteByDirectory(reg, cwd)
 	if err != nil {

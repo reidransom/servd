@@ -13,7 +13,7 @@ import (
 // Resolved is a fully-resolved command specification.
 type Resolved struct {
 	Cmd    string // shell command line with {port}/{host} substituted
-	Source string // explicit or .servd.toml
+	Source string // explicit, .servd.toml, or project.toml
 	Dir    string // working directory (the project path)
 }
 
@@ -32,12 +32,12 @@ func Resolve(site config.Site, settings config.Settings) (Resolved, error) {
 		return Resolved{Cmd: subst(site.Cmd, settings.BindHost, site.Port), Source: "explicit", Dir: dir}, nil
 	}
 
-	cmd, found, err := readProjectCmd(dir)
+	cmd, source, found, err := readProjectCmd(dir)
 	if err != nil {
 		return Resolved{}, err
 	}
 	if found {
-		return Resolved{Cmd: subst(cmd, settings.BindHost, site.Port), Source: ".servd.toml", Dir: dir}, nil
+		return Resolved{Cmd: subst(cmd, settings.BindHost, site.Port), Source: source, Dir: dir}, nil
 	}
 	return Resolved{}, missingCommandError(site)
 }

@@ -73,7 +73,7 @@ func newRmCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "rm [slug|path]",
 		Short: "Remove a site from the registry (stops it first)",
-		Long:  "Remove a site from the registry by slug or registered root directory path (stops it first). Slugs take precedence over directory names. Without a target, use the registered current directory if it contains .servd.toml. Project files are not deleted.",
+		Long:  "Remove a site from the registry by slug or registered root directory path (stops it first). Slugs take precedence over directory names. Without a target, " + cwdConfigHelp + ". Project files are not deleted.",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			reg, err := config.LoadRegistry()
@@ -103,7 +103,7 @@ func newWhichCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "which [slug|path]",
 		Short: "Show the resolved launch command for a site",
-		Long:  "Show the resolved launch command for a site by slug or registered root directory path. Slugs take precedence over directory names. Without a target, use the registered current directory if it contains .servd.toml.",
+		Long:  "Show the resolved launch command for a site by slug or registered root directory path. Slugs take precedence over directory names. Without a target, " + cwdConfigHelp + ".",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			settings, reg, _, err := app.Load()
@@ -130,7 +130,7 @@ func newStatusCmd() *cobra.Command {
 		Use:     "status [slug|path]",
 		Aliases: []string{"ls"},
 		Short:   "List sites with their port, URL, and live status",
-		Long:    "Show site status by slug or registered root directory path. Slugs take precedence over directory names. Without a target, use the registered current directory if it contains .servd.toml; otherwise list all sites.",
+		Long:    "Show site status by slug or registered root directory path. Slugs take precedence over directory names. Without a target, " + cwdConfigHelp + "; otherwise list all sites.",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			settings, reg, st, err := app.Load()
