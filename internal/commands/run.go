@@ -79,6 +79,7 @@ func newUpCmd() *cobra.Command {
 			failed := 0
 			for _, s := range sites {
 				err := startUpSite(s, settings, ensure)
+				deadline := time.Now().Add(timeout)
 				if err == nil && wait {
 					err = supervisor.WaitReady(s, settings, timeout)
 				}
@@ -89,7 +90,11 @@ func newUpCmd() *cobra.Command {
 				}
 				effective := proxy.EffectiveSettings(settings, st)
 				if single {
-					return printSingleUp(cmd.OutOrStdout(), newSingleSiteInfo(effective, s, st), err)
+					info := newSingleSiteInfo(effective, s, st)
+					if err == nil && wait && info.URL == info.ProxyURL && effective.Proxy.Engine == config.CaddyEngine {
+						err = proxy.WaitCaddyRoute(effective, s, st, deadline)
+					}
+					return printSingleUp(cmd.OutOrStdout(), info, err)
 				}
 				if entry, ok := st.Get(s.Slug); ok {
 					s.Port = entry.Port

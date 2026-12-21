@@ -30,6 +30,47 @@ func caddySettings() config.Settings {
 	return settings
 }
 
+func TestWaitCaddyRouteRequiresAppliedHostAndLivePort(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	settings := caddySettings()
+	identity, err := state.ProcessIdentity(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := state.CaddyRuntime{PID: os.Getpid(), Identity: identity, AdminAddress: "127.0.0.1:19019"}
+	site := config.Site{Slug: "demo", HostPrefix: "branch", Port: 4001}
+	st := &state.State{Entries: map[string]state.Entry{
+		Slug:      {PID: os.Getpid(), Identity: identity, Port: settings.PublicPort(), Proxy: state.CaddyProxyRuntime(settings, child)},
+		site.Slug: {PID: os.Getpid(), Identity: identity, Port: 4002},
+	}}
+	write := func(name string, admin string, sites ...config.Site) {
+		t.Helper()
+		options := CaddyConfigOptions{HTTPSPort: settings.PublicPort(), AdminAddress: admin, StorageRoot: caddyPath("data")}
+		data, err := GenerateCaddyConfig(settings, sites, options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := config.WriteAtomic(caddyPath(name), data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	live := site
+	live.Port = 4002
+	write("candidate.json", child.AdminAddress, live)
+	write("config.json", child.AdminAddress, site, config.Site{Slug: "other", Port: live.Port})
+	if err := WaitCaddyRoute(settings, site, st, time.Now()); err == nil || !strings.Contains(err.Error(), "timed out") {
+		t.Fatalf("unverified candidate or stale port passed readiness: %v", err)
+	}
+	write("config.json", "127.0.0.1:19020", live)
+	if err := WaitCaddyRoute(settings, site, st, time.Now()); err == nil {
+		t.Fatal("another controller's route passed readiness")
+	}
+	write("config.json", child.AdminAddress, live)
+	if err := WaitCaddyRoute(settings, site, st, time.Now()); err != nil {
+		t.Fatalf("verified live port was not ready: %v", err)
+	}
+}
+
 func TestMissingCaddyLeavesNoRuntimeOrFallback(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())

@@ -274,9 +274,7 @@ func run(caddy string) (result error) {
 	v.urls(demo, true)
 	fmt.Println("PASS Caddy: direct HTTP backends, exact internal-issuer TLS, Host/XFH/XFP/XFF, case/root-dot, SNI isolation, WebSocket, redirects, landing and public UX")
 
-	added := v.add("added", "", false)
-	v.command("up", "added", "--wait", "--timeout", "10s")
-	v.awaitRoute(added)
+	added := v.preview(config.Site{Slug: "added", Path: v.project("added")})
 	// Registry identity rename without changing the running process key.
 	check(config.MutateRegistry(func(r *config.Registry) error { r.Find("added").HostPrefix = "renamed"; return nil }), "rename route")
 	added.HostPrefix = "renamed"
@@ -287,11 +285,8 @@ func run(caddy string) (result error) {
 	blocker, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(oldPort)))
 	check(err, "occupy stopped saved backend port")
 	v.closers = append(v.closers, blocker)
-	v.command("up", "added", "--wait", "--timeout", "10s")
-	added.Port = v.site("added").Port
+	added = v.preview(added)
 	ensure(added.Port != oldPort, "occupied backend port was reused")
-	v.ports = append(v.ports, added.Port)
-	v.awaitRoute(added)
 	check(blocker.Close(), "release old backend")
 	registry, err := os.ReadFile(config.RegistryPath())
 	check(err, "save accepted registry")
@@ -317,7 +312,7 @@ func run(caddy string) (result error) {
 	v.command("rm", "recovered")
 	v.await404("recovered.localhost")
 	ensure(v.site("demo").PID == demoPID && v.site("work").PID == workPID, "registry edits restarted unrelated backends")
-	fmt.Println("PASS reconciliation: add/rename/remove, occupied saved-port replacement, rejected landing collision retains routes, corrected convergence, unrelated backend PIDs stable")
+	fmt.Println("PASS reconciliation: immediate HTTPS previews after add and occupied port replacement, rename/remove, rejected landing collision retains routes, corrected convergence, unrelated backend PIDs stable")
 
 	// Desired edits cannot change live public URLs, route family, or stop target.
 	liveSettings := v.settings
@@ -435,11 +430,15 @@ func (v *verifier) failure(args ...string) string {
 	ensure(err != nil, "servd %s unexpectedly succeeded: %s", strings.Join(args, " "), out)
 	return out
 }
-func (v *verifier) add(slug, prefix string, preserve bool) config.Site {
+func (v *verifier) project(slug string) string {
 	project := filepath.Join(v.root, "projects", slug)
 	check(os.MkdirAll(project, 0700), "fixture project")
 	cmd := strconv.Quote(v.self) + " --backend " + slug
 	check(os.WriteFile(filepath.Join(project, ".servd.toml"), []byte("cmd = "+strconv.Quote(cmd)+"\n"), 0600), "fixture command")
+	return project
+}
+func (v *verifier) add(slug, prefix string, preserve bool) config.Site {
+	project := v.project(slug)
 	p := v.port()
 	args := []string{"add", project, "--slug", slug, "--port", strconv.Itoa(p)}
 	if prefix != "" {
@@ -450,6 +449,25 @@ func (v *verifier) add(slug, prefix string, preserve bool) config.Site {
 	ensure(strings.Contains(out, v.settings.SiteURL(site)) && strings.Contains(out, fmt.Sprintf("http://127.0.0.1:%d/", p)), "add omitted public/direct URL: %s", out)
 	if preserve {
 		check(config.MutateRegistry(func(r *config.Registry) error { r.Find(slug).PreserveHost = true; return nil }), "preserve-host fixture")
+	}
+	return site
+}
+func (v *verifier) preview(site config.Site) config.Site {
+	out := v.command("up", site.Path, "--ensure", "--wait", "--json", "--single", "--timeout", "10s")
+	var got struct {
+		siteStatus
+		Running bool
+	}
+	check(json.Unmarshal([]byte(out), &got), "single preview: %s", out)
+	ensure(got.Running && got.Slug == site.Slug && got.URL == v.settings.SiteURL(site), "unexpected preview: %s", out)
+	site.Port = got.Port
+	v.ports = append(v.ports, site.Port)
+	// A preview must reach the new backend on the first request, without retries.
+	names, err := v.settings.RouteHostnames(site)
+	check(err, "preview hostnames")
+	for _, host := range names {
+		v.observed(host, host, true, site, true)
+		v.certificate(host)
 	}
 	return site
 }

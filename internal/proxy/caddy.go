@@ -17,6 +17,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -49,6 +50,74 @@ type caddyController struct {
 }
 
 func caddyPath(name string) string { return filepath.Join(config.StateDir(), "caddy", name) }
+
+// WaitCaddyRoute shares the backend readiness deadline. Only config.json has
+// passed the controller's active configuration and TLS checks.
+func WaitCaddyRoute(settings config.Settings, site config.Site, st *state.State, deadline time.Time) error {
+	host, err := settings.PrimaryHostname(site)
+	if err != nil {
+		return err
+	}
+	controller, _ := st.Get(Slug)
+	backend, _ := st.Get(site.Slug)
+	dial := net.JoinHostPort(settings.BindHost, strconv.Itoa(backend.Port))
+	for {
+		if controller.Proxy == nil || controller.Proxy.Caddy == nil || !state.EntryAlive(controller) {
+			return fmt.Errorf("the Caddy proxy stopped before routing %s", host)
+		}
+		if !state.EntryAlive(backend) {
+			return fmt.Errorf("%s exited before Caddy was ready", site.Slug)
+		}
+		ready, err := caddyRouteApplied(controller.Proxy.Caddy.AdminAddress, host, dial)
+		if err != nil {
+			return fmt.Errorf("read applied Caddy routes: %w", err)
+		}
+		if ready {
+			return nil
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return fmt.Errorf("timed out waiting for Caddy to route %s to %s (see %s)", host, dial, controller.Log)
+		}
+		time.Sleep(min(remaining, 50*time.Millisecond))
+	}
+}
+
+func caddyRouteApplied(admin, host, dial string) (bool, error) {
+	data, err := os.ReadFile(caddyPath("config.json"))
+	if err != nil {
+		return false, err
+	}
+	// Decode only the fields generated for the owned HTTPS reverse proxy.
+	type route struct {
+		Match  []struct{ Host []string }
+		Handle []struct {
+			Handler   string
+			Upstreams []struct{ Dial string }
+		}
+	}
+	var applied struct {
+		Admin struct{ Listen string }
+		Apps  struct {
+			HTTP struct {
+				Servers struct{ HTTPS struct{ Routes []route } }
+			}
+		}
+	}
+	if err := json.Unmarshal(data, &applied); err != nil {
+		return false, err
+	}
+	if applied.Admin.Listen != admin {
+		return false, nil
+	}
+	for _, r := range applied.Apps.HTTP.Servers.HTTPS.Routes {
+		if len(r.Match) == 1 && slices.Contains(r.Match[0].Host, host) && len(r.Handle) == 1 {
+			h := r.Handle[0]
+			return h.Handler == "reverse_proxy" && len(h.Upstreams) == 1 && h.Upstreams[0].Dial == dial, nil
+		}
+	}
+	return false, nil
+}
 
 func prepareCaddyLaunch(settings config.Settings) (string, error) {
 	if err := settings.Validate(); err != nil {

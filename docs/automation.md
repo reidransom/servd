@@ -25,6 +25,8 @@ Use `--ensure` to register the directory if needed and `--wait` to wait for the 
 servd up --ensure --wait --json --single
 ```
 
+When this command returns a Caddy HTTPS URL, it waits for Caddy to apply the hostname and current backend port and verify TLS. Both readiness checks share the same `--timeout`.
+
 Repeated calls reuse the registration and any running process. You can also pass one directory path to `--ensure`. A new registration requires a valid repository command. Without `--ensure`, `up` requires an existing registration.
 
 Read `running` and `url` from the result. Both `up` and `status` use the same fields in single-site mode.
