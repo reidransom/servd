@@ -7,7 +7,7 @@ Migration is explicit. servd keeps current supported registrations and legacy co
 
 ## Command migration
 
-Use a repository command in a root `.servd.toml` or a one-registration explicit command. Convert Procfile entries and framework detection to a command you own. Existing `launchers.toml` and former custom rules are ignored. Replace retired `servd __static` with `servd static`.
+Use a [repository command](../commands/#choose-a-command) or an explicit command stored at registration. Existing `.servd.toml` files still work. To move to `project.toml`, put `cmd` under `[servd]` and remove `.servd.toml`. Convert Procfile entries and framework detection to a command you own. Existing `launchers.toml` and former custom rules are ignored. Replace retired `servd __static` with `servd static`.
 
 ## Hostname migration
 

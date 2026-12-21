@@ -11,8 +11,8 @@ permalink: /cli-reference/
 | `servd rm [slug\|path]` | Stop and unregister a site; project files remain. |
 | `servd which [slug\|path]` | Show the selected source and resolved command. |
 | `servd static [--host] [--port] [--dir]` | Run the foreground static server. |
-| `servd status [slug\|path]` / `servd ls [slug\|path]` | Show one selected site or all sites; `--json` emits machine output. |
-| `servd up [slug\|path…]` | Start selected sites; `--all` selects every site, `--wait` waits for readiness, `--timeout` sets per-site wait time, and `--json` emits results. |
+| `servd status [slug\|path]` / `servd ls [slug\|path]` | Show one selected site or all sites. `--json` emits an inventory. `--json --single` emits one site object. |
+| `servd up [slug\|path…]` | Start selected sites. `--all` selects every site. `--ensure` registers one directory if needed. `--wait` waits for readiness with a per-site `--timeout`. `--json` emits an array, or one object with `--single`. |
 | `servd down [slug\|path…]` | Stop selected sites; `--all` selects every site. |
 | `servd restart [slug\|path…]` | Restart selected sites; `--all` selects every site. |
 | `servd logs [slug\|path] [-f]` | Read or follow site output. |

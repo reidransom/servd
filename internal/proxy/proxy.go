@@ -41,14 +41,16 @@ import (
 type Server struct {
 	settings config.Settings
 
-	mu           sync.RWMutex
-	routes       map[string]*httputil.ReverseProxy // normalized FQDN -> backend proxy
-	sites        []config.Site                     // for the landing page (sorted by slug)
-	regMtime     time.Time
+	reloadMu     sync.Mutex
 	lastErrMtime time.Time // mtime of the last sites.toml version we logged a reload error for
-	publisher    *mdns.Publisher
-	mdnsContext  context.Context
-	lanIP        string
+
+	mu          sync.RWMutex
+	registry    os.FileInfo
+	routes      map[string]*httputil.ReverseProxy // normalized FQDN -> backend proxy
+	sites       []config.Site                     // for the landing page (sorted by slug)
+	publisher   *mdns.Publisher
+	mdnsContext context.Context
+	lanIP       string
 }
 
 // New builds a proxy server and loads the initial routing table.
@@ -162,34 +164,33 @@ func buildRouteTable(settings config.Settings, sites []config.Site) (map[string]
 	return routes, nil
 }
 
+// Registry saves replace the file atomically. Two versions may have the same mtime.
+func registryChanged(prev os.FileInfo) (os.FileInfo, bool) {
+	fi, err := os.Stat(config.RegistryPath())
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, prev != nil
+	}
+	return fi, err != nil || prev == nil || !os.SameFile(fi, prev) ||
+		!fi.ModTime().Equal(prev.ModTime()) || fi.Size() != prev.Size()
+}
+
 // reload re-reads the registry if sites.toml changed since last load.
 func (s *Server) reload() {
-	fi, err := os.Stat(config.RegistryPath())
-	if err == nil {
-		s.mu.RLock()
-		unchanged := fi.ModTime().Equal(s.regMtime)
-		s.mu.RUnlock()
-		if unchanged {
-			return
-		}
-	}
-	reg, err := config.LoadRegistry()
-	if err != nil {
-		// Keep serving stale routes, but say so — once per broken file version.
-		s.mu.Lock()
-		if fi == nil || !fi.ModTime().Equal(s.lastErrMtime) {
-			log.Printf("proxy: reload of %s failed, keeping %d stale route(s): %v",
-				config.RegistryPath(), len(s.routes), err)
-			if fi != nil {
-				s.lastErrMtime = fi.ModTime()
-			}
-		}
-		s.mu.Unlock()
+	// Registry polling and the first requests for a new site can race.
+	s.reloadMu.Lock()
+	defer s.reloadMu.Unlock()
+
+	fi, changed := registryChanged(s.registry)
+	if !changed {
 		return
 	}
-	routes, err := buildRouteTable(s.settings, reg.Sites)
+	reg, err := config.LoadRegistry()
+	var routes map[string]*httputil.ReverseProxy
+	if err == nil {
+		routes, err = buildRouteTable(s.settings, reg.Sites)
+	}
 	if err != nil {
-		s.mu.Lock()
+		// Keep serving stale routes, but say so — once per broken file version.
 		if fi == nil || !fi.ModTime().Equal(s.lastErrMtime) {
 			log.Printf("proxy: reload of %s failed, keeping %d stale route(s): %v",
 				config.RegistryPath(), len(s.routes), err)
@@ -197,18 +198,15 @@ func (s *Server) reload() {
 				s.lastErrMtime = fi.ModTime()
 			}
 		}
-		s.mu.Unlock()
 		return
 	}
 	sites := append([]config.Site(nil), reg.Sites...)
 	sort.Slice(sites, func(i, j int) bool { return sites[i].Slug < sites[j].Slug })
 
 	s.mu.Lock()
+	s.registry = fi
 	s.routes = routes
 	s.sites = sites
-	if fi != nil {
-		s.regMtime = fi.ModTime()
-	}
 	s.mu.Unlock()
 	if err := s.reconcileMDNS(sites); err != nil {
 		log.Printf("proxy: reconcile mDNS publishers: %v", err)
@@ -235,16 +233,25 @@ func normalizeRequestHostname(host string) string {
 	return host
 }
 
+func (s *Server) route(host string) (*httputil.ReverseProxy, os.FileInfo) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.routes[host], s.registry
+}
+
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	host := normalizeRequestHostname(r.Host)
 	if host == "" {
 		s.landing(w, r)
 		return
 	}
-	s.mu.RLock()
-	rp, ok := s.routes[host]
-	s.mu.RUnlock()
-	if !ok {
+	// A new site or a replacement port can be ready before the next poll.
+	rp, registry := s.route(host)
+	if _, changed := registryChanged(registry); changed {
+		s.reload()
+		rp, _ = s.route(host)
+	}
+	if rp == nil {
 		s.landing(w, r)
 		return
 	}

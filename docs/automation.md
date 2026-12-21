@@ -3,7 +3,37 @@ title: Automation and JSON
 permalink: /automation/
 ---
 
-Automation should consume `servd status --json` and `servd up --wait --json`, not human tables or internal runtime files.
+Use `servd status --json` and `servd up --wait --json` for scripts. Add `--single` to get one JSON object for a single preview. Without it, `up` returns an array and `status` returns a `proxy` object and a `sites` array, even for one site.
+
+## Preview one project
+
+Start in a checkout with a [repository command](../commands/#choose-a-command) under `[servd]` in `project.toml` or at the top level of `.servd.toml`. Check whether the site is already running.
+
+```sh
+servd status --json --single
+```
+
+On a fresh checkout, the command exits successfully without registering anything.
+
+```json
+{"running": false, "path": "/home/me/acme", "status": "unregistered"}
+```
+
+Use `--ensure` to register the directory if needed and `--wait` to wait for the backend to accept connections.
+
+```sh
+servd up --ensure --wait --json --single
+```
+
+Repeated calls reuse the registration and any running process. You can also pass one directory path to `--ensure`. A new registration requires a valid repository command. Without `--ensure`, `up` requires an existing registration.
+
+Read `running` and `url` from the result. Both `up` and `status` use the same fields in single-site mode.
+
+- A running site has `"running": true` and a `url`. When the proxy is running and accepting connections, `url` equals `proxy_url`. Otherwise it equals `direct_url`, such as `http://127.0.0.1:4001/`.
+- A registered site includes `slug`, `path`, backend `port`, `proxy_url`, `direct_url`, `status`, and `log`. Runtime fields such as `pid`, `cmd`, `started_at`, and `uptime_seconds` appear when available.
+- For `starting`, `stopped`, `error`, or `unregistered`, `running` is false and `url` is absent. `status --json --single` exits successfully for these states. A failed start or readiness check sets `status` to `error`, includes an `error` message, and makes `up` exit nonzero.
+
+`--single` requires `--json` and accepts at most one target. Use a registered slug or path, or omit the target inside a configured project. Only an implicit current-directory check can return `unregistered`. Invalid arguments and unknown explicit targets exit nonzero and may produce no JSON. Neither `--single` nor `--ensure` accepts `--all`.
 
 ## Status object
 
@@ -21,7 +51,7 @@ Match a registered project by `path`, not a formatted table. A current-directory
 servd up acme --wait --timeout 45s --json
 ```
 
-`--wait` polls until a backend accepts connections. The default per-site timeout is 30 seconds; `--timeout` overrides it. Process death or bind timeout exits nonzero and includes the log tail. JSON writes a per-site result array and exits nonzero for any failure. Launch errors remain available until a successful start or `servd down`; corrected path or command configuration recovers automatically. Starting an already running site is a no-op.
+`--wait` polls until a backend accepts connections. The default per-site timeout is 30 seconds. Use `--timeout` to override it. Process death or bind timeout exits nonzero and includes the log tail. Without `--single`, `--json` writes a per-site result array. Any failure makes `up` exit nonzero. Launch errors remain available until a successful start or `servd down`. Corrected path or command configuration recovers automatically. Starting an already running site is a no-op.
 
 ## Runtime behavior
 

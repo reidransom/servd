@@ -35,16 +35,24 @@ func TestUpStaticServer(t *testing.T) {
 
 func upProject(t *testing.T, filename string) string {
 	t.Helper()
+	return upProjects(t, filename)[0]
+}
+
+func upProjects(t *testing.T, filenames ...string) []string {
+	t.Helper()
 	isolateUp(t)
 	t.Setenv("SERVD_TEST_UP_STATIC", "1")
-	dir := t.TempDir()
 	command := launcher.ShellJoin([]string{os.Args[0], "-test.run=^TestUpStaticServer$"})
-	content := fmt.Sprintf("cmd = %q\n", command)
-	if filename == "project.toml" {
-		content = "[servd]\n" + content
-	}
-	if err := os.WriteFile(filepath.Join(dir, filename), []byte(content), 0o644); err != nil {
-		t.Fatal(err)
+	dirs := make([]string, len(filenames))
+	for i, filename := range filenames {
+		dirs[i] = t.TempDir()
+		content := fmt.Sprintf("cmd = %q\n", command)
+		if filename == "project.toml" {
+			content = "[servd]\n" + content
+		}
+		if err := os.WriteFile(filepath.Join(dirs[i], filename), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	t.Cleanup(func() {
 		reg, err := config.LoadRegistry()
@@ -58,7 +66,7 @@ func upProject(t *testing.T, filename string) string {
 			}
 		}
 	})
-	return dir
+	return dirs
 }
 
 func runningUpSite(t *testing.T, dir string) (config.Site, int) {

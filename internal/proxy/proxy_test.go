@@ -17,6 +17,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -414,6 +415,40 @@ func TestServeUsesProvidedListener(t *testing.T) {
 	}
 	if err := <-done; err != nil {
 		t.Fatalf("Serve returned %v", err)
+	}
+}
+
+func TestServerRefreshesRoutesBeforeRegistryPoll(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	server := New(proxySettings())
+	stamp := time.Now()
+
+	// Keep the original backend alive so a stale route serves the wrong page.
+	for _, page := range []string{"new site", "replacement port"} {
+		backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(w, page)
+		}))
+		defer backend.Close()
+		site := config.Site{Slug: "preview", Port: backend.Listener.Addr().(*net.TCPAddr).Port}
+		if err := (&config.Registry{Sites: []config.Site{site}}).Save(); err != nil {
+			t.Fatal(err)
+		}
+		// Two atomic writes may share an mtime on coarse filesystems.
+		if err := os.Chtimes(config.RegistryPath(), stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+
+		var requests sync.WaitGroup
+		for range 4 {
+			requests.Go(func() {
+				rec := httptest.NewRecorder()
+				server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://preview.localhost/", nil))
+				if rec.Code != http.StatusOK || rec.Body.String() != page {
+					t.Errorf("first request returned %d %.80q, want %q", rec.Code, rec.Body.String(), page)
+				}
+			})
+		}
+		requests.Wait()
 	}
 }
 

@@ -4,9 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -74,6 +78,68 @@ func TestSingleUnregistered(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSingleConcurrentPreviews(t *testing.T) {
+	dirs := upProjects(t, "project.toml", ".servd.toml")
+	for _, dir := range dirs {
+		if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(dir), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(dir)
+		if got := singleOutput(t, "status"); got["running"] != false || got["status"] != "unregistered" || got["path"] != dir {
+			t.Fatalf("before starting %s: %v", dir, got)
+		}
+	}
+
+	// Pass both paths explicitly so concurrent commands never change cwd.
+	var starts sync.WaitGroup
+	outputs := make([][]byte, len(dirs))
+	for i, dir := range dirs {
+		starts.Go(func() {
+			data, err := commandOutput("up", "--ensure", "--wait", "--timeout=5s", "--json", "--single", dir)
+			if err != nil {
+				t.Errorf("starting %s: %v", dir, err)
+			}
+			outputs[i] = data
+		})
+	}
+	starts.Wait()
+
+	a, b := singleObject(t, outputs[0]), singleObject(t, outputs[1])
+	if a["port"] == b["port"] {
+		t.Fatalf("both previews use port %v", a["port"])
+	}
+	client := &http.Client{Timeout: 5 * time.Second}
+	check := func(dir string, up map[string]any) {
+		t.Helper()
+		url := fmt.Sprintf("http://127.0.0.1:%v/", up["port"])
+		for _, got := range []map[string]any{up, singleOutput(t, "status", dir)} {
+			if got["running"] != true || got["status"] != "running" || got["path"] != dir ||
+				got["port"] != up["port"] || got["url"] != url || got["direct_url"] != url {
+				t.Fatalf("expected %s running at %s, got %v", dir, url, got)
+			}
+		}
+		resp, err := client.Get(url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil || resp.StatusCode != http.StatusOK || string(body) != dir {
+			t.Fatalf("GET %s = %d %q, %v, want 200 %q", url, resp.StatusCode, body, err, dir)
+		}
+	}
+	check(dirs[0], a)
+	check(dirs[1], b)
+
+	if _, err := commandOutput("down", dirs[1]); err != nil {
+		t.Fatal(err)
+	}
+	if got := singleOutput(t, "status", dirs[1]); got["running"] != false || got["status"] != "stopped" || got["url"] != nil {
+		t.Fatalf("after stopping %s: %v", dirs[1], got)
+	}
+	check(dirs[0], a)
 }
 
 func TestSingleRunningURLs(t *testing.T) {

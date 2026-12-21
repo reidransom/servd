@@ -7,7 +7,7 @@ permalink: /files-platform/
 
 - `~/.config/servd/config.toml` — settings such as `bind_host`, port range, `[proxy] engine`, and `[hostnames]`.
 - `~/.config/servd/sites.toml` — registered projects and explicit commands.
-- `<project>/.servd.toml` — repository command at the registered root.
+- `<project>/project.toml` under `[servd]` or `<project>/.servd.toml` — [repository command](../commands/#choose-a-command) at the registered root.
 - `~/.local/state/servd/state.json` — internal latest runtime attempts.
 - `~/.local/state/servd/logs/<slug>.log` — site output.
 - `~/.local/state/servd/logs/__proxy.log` — controller/native/Caddy diagnostics.
