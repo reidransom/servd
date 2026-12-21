@@ -2,32 +2,50 @@ package commands
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/reidransom/servd/internal/app"
 	"github.com/reidransom/servd/internal/config"
+	"github.com/reidransom/servd/internal/flock"
+	"github.com/reidransom/servd/internal/launcher"
 	"github.com/reidransom/servd/internal/proxy"
+	"github.com/reidransom/servd/internal/registration"
 	"github.com/reidransom/servd/internal/state"
 	"github.com/reidransom/servd/internal/supervisor"
 	"github.com/spf13/cobra"
 )
 
 func newUpCmd() *cobra.Command {
-	var all, wait, jsonOut bool
+	var all, ensure, wait, jsonOut bool
 	var timeout time.Duration
 	c := &cobra.Command{
 		Use:   "up [slug|path...]",
 		Short: "Start one or more sites (use --all for every site)",
-		Long:  "Start one or more sites by slug or registered root directory path. Slugs take precedence over directory names. Without targets, " + cwdConfigHelp + ". Use --all for every site.",
+		Long:  "Start one or more sites by slug or registered root directory path. Slugs take precedence over directory names. Without targets, " + cwdConfigHelp + ". Use --all for every site. With --ensure, the target is a directory and defaults to the current directory.",
+		Args: func(cmd *cobra.Command, args []string) error {
+			if ensure && (all || len(args) > 1) {
+				return fmt.Errorf("--ensure accepts at most one directory and cannot be used with --all")
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			settings, reg, _, err := app.Load()
 			if err != nil {
 				return err
 			}
-			sites, err := selectSites(reg, args, all)
+			var sites []config.Site
+			if ensure {
+				var site config.Site
+				site, err = ensureSite(reg, settings, args)
+				sites = []config.Site{site}
+			} else {
+				sites, err = selectSites(reg, args, all)
+			}
 			if err != nil {
 				return err
 			}
@@ -42,7 +60,7 @@ func newUpCmd() *cobra.Command {
 			results := make([]upResult, 0, len(sites))
 			failed := 0
 			for _, s := range sites {
-				err := supervisor.Start(s, settings)
+				err := startUpSite(s, settings, ensure)
 				if err == nil && wait {
 					err = supervisor.WaitReady(s, settings, timeout)
 				}
@@ -87,10 +105,71 @@ func newUpCmd() *cobra.Command {
 		},
 	}
 	c.Flags().BoolVar(&all, "all", false, "start every registered site")
+	c.Flags().BoolVar(&ensure, "ensure", false, "register the directory if needed using .servd.toml or [servd] in project.toml")
 	c.Flags().BoolVar(&wait, "wait", false, "block until each server accepts connections (exit non-zero on failure)")
 	c.Flags().DurationVar(&timeout, "timeout", 30*time.Second, "per-site readiness timeout (with --wait)")
 	c.Flags().BoolVar(&jsonOut, "json", false, "emit machine-readable JSON results")
 	return c
+}
+
+// ensureSite resolves a directory, never a slug, and only registers configured projects.
+func ensureSite(reg *config.Registry, settings config.Settings, args []string) (config.Site, error) {
+	target := "."
+	if len(args) == 1 {
+		target = args[0]
+	}
+	dir, err := filepath.Abs(target)
+	if err != nil {
+		return config.Site{}, fmt.Errorf("resolve site directory %q: %w", target, err)
+	}
+	existing, err := findSiteByDirectory(reg, dir)
+	if err != nil {
+		return config.Site{}, err
+	}
+	if existing == nil || len(args) == 0 {
+		configured, err := launcher.HasProjectConfig(dir)
+		if err != nil {
+			return config.Site{}, err
+		}
+		if !configured {
+			return config.Site{}, fmt.Errorf("--ensure requires %q to contain .servd.toml or a [servd] table in project.toml", dir)
+		}
+	}
+	if existing != nil {
+		return *existing, nil
+	}
+
+	// A concurrent registration may have won the lock. Returning an error
+	// from the callback skips the otherwise unconditional registry save.
+	alreadyRegistered := errors.New("site already registered")
+	var site config.Site
+	err = config.MutateRegistry(func(reg *config.Registry) error {
+		existing, err := findSiteByDirectory(reg, dir)
+		if err != nil {
+			return err
+		}
+		if existing != nil {
+			site = *existing
+			return alreadyRegistered
+		}
+		site, err = registration.AddSite(reg, settings, registration.AddParams{Path: dir})
+		return err
+	})
+	if errors.Is(err, alreadyRegistered) {
+		return site, nil
+	}
+	return site, err
+}
+
+func startUpSite(site config.Site, settings config.Settings, ensure bool) error {
+	if !ensure {
+		return supervisor.Start(site, settings)
+	}
+	// A server may bind its port before Start records its PID. A second
+	// --ensure must wait for that record before checking for port conflicts.
+	return flock.WithLock(filepath.Join(config.StateDir(), "up-"+site.Slug), func() error {
+		return supervisor.Start(site, settings)
+	})
 }
 
 func newDownCmd() *cobra.Command {
