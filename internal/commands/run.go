@@ -166,17 +166,15 @@ func ensureSite(reg *config.Registry, settings config.Settings, args []string) (
 	if err != nil {
 		return config.Site{}, err
 	}
-	if existing == nil || len(args) == 0 {
-		configured, err := launcher.HasProjectConfig(dir)
-		if err != nil {
-			return config.Site{Path: dir}, err
-		}
-		if !configured {
-			return config.Site{}, fmt.Errorf("--ensure requires %q to contain .servd.toml or a [servd] table in project.toml", dir)
-		}
-	}
 	if existing != nil {
 		return *existing, nil
+	}
+	configured, err := launcher.HasProjectConfig(dir)
+	if err != nil {
+		return config.Site{Path: dir}, err
+	}
+	if !configured {
+		return config.Site{}, fmt.Errorf("--ensure requires %q to contain .servd.toml or a [servd] table in project.toml", dir)
 	}
 
 	// A concurrent registration may have won the lock. Returning an error

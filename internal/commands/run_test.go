@@ -151,8 +151,8 @@ func TestEnsureSiteReusesExistingRegistrationWithoutSaving(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings := config.DefaultSettings()
-	if _, err := ensureSite(reg, settings, nil); err == nil || !strings.Contains(err.Error(), "[servd]") {
-		t.Fatalf("implicit cwd without project configuration: %v", err)
+	if got, err := ensureSite(reg, settings, nil); err != nil || got != site {
+		t.Fatalf("implicit cwd for registered site = %+v, %v, want %+v", got, err, site)
 	}
 	if got, err := ensureSite(reg, settings, []string{"."}); err != nil || got != site {
 		t.Fatalf("explicit path = %+v, %v, want %+v", got, err, site)

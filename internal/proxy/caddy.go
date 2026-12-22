@@ -85,6 +85,9 @@ func WaitCaddyRoute(settings config.Settings, site config.Site, st *state.State,
 
 func caddyRouteApplied(admin, host, dial string) (bool, error) {
 	data, err := os.ReadFile(caddyPath("config.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}

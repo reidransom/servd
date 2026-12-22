@@ -26,19 +26,31 @@ func HasProjectConfig(dir string) (bool, error) {
 // projectConfig discovers the source and retains the shared table if present.
 // A standalone file only has to exist for current-directory selection.
 func projectConfig(dir string) (string, map[string]any, error) {
+	standalone := false
+	if _, err := os.Stat(filepath.Join(dir, projectConfigName)); err == nil {
+		standalone = true
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", nil, err
+	}
+
 	path := filepath.Join(dir, sharedProjectConfigName)
 	project, err := readCommandFile(path)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err != nil {
+		if standalone {
+			// A standalone .servd.toml works even if an unrelated project.toml is invalid.
+			return projectConfigName, nil, nil
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			return "", nil, nil
+		}
 		return "", nil, err
 	}
 	section, configured := project["servd"]
-	if _, err := os.Stat(filepath.Join(dir, projectConfigName)); err == nil {
+	if standalone {
 		if configured {
 			return "", nil, fmt.Errorf("both .servd.toml and project.toml [servd] exist in %s; keep only one", dir)
 		}
 		return projectConfigName, nil, nil
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return "", nil, err
 	}
 	if !configured {
 		return "", nil, nil

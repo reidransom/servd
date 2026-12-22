@@ -56,6 +56,10 @@ func TestWaitCaddyRouteRequiresAppliedHostAndLivePort(t *testing.T) {
 	}
 	live := site
 	live.Port = 4002
+	// Missing config.json during initial controller startup waits until deadline.
+	if err := WaitCaddyRoute(settings, site, st, time.Now()); err == nil || !strings.Contains(err.Error(), "timed out") {
+		t.Fatalf("missing config.json should time out rather than fail immediately: %v", err)
+	}
 	write("candidate.json", child.AdminAddress, live)
 	write("config.json", child.AdminAddress, site, config.Site{Slug: "other", Port: live.Port})
 	if err := WaitCaddyRoute(settings, site, st, time.Now()); err == nil || !strings.Contains(err.Error(), "timed out") {

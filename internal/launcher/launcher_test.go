@@ -113,6 +113,23 @@ func TestConflictingProjectCommands(t *testing.T) {
 	}
 }
 
+func TestStandaloneProjectConfigIgnoresMalformedProjectTOML(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, ".servd.toml", `cmd = "standalone"`)
+	writeFile(t, dir, "project.toml", "[not valid toml")
+	ok, err := HasProjectConfig(dir)
+	if err != nil || !ok {
+		t.Fatalf("HasProjectConfig = %v, %v, want true, nil", ok, err)
+	}
+	res, err := Resolve(config.Site{Slug: "x", Path: dir}, testSettings())
+	if err != nil {
+		t.Fatalf("Resolve failed: %v", err)
+	}
+	if res.Source != ".servd.toml" || res.Cmd != "standalone" {
+		t.Fatalf("Resolve = %+v, want .servd.toml standalone", res)
+	}
+}
+
 func TestResolveWhitespaceSiteCommandUsesRepositoryCommand(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, ".servd.toml", `cmd = "from-project"`)
